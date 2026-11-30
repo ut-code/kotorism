@@ -1,10 +1,5 @@
 import type { TranslationDirection, TranslationFeedback } from "./types";
-
-// OpenRouterの無料枠モデル。無料モデルは提供元の混雑で一時的に429（レート制限）になることがあるため、
-// 空き状況の良いモデルを選んでいる。より良い無料モデルが出た場合はOPENROUTER_MODEL環境変数で上書きできる
-// （作文セクション lib/essay/grading.ts と同じモデル・同じ環境変数を利用する）
-const DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b:free";
-const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+import { OPENROUTER_URL, resolveModels } from "../openrouter";
 
 export class TranslationGradingError extends Error {}
 
@@ -58,7 +53,9 @@ function extractJsonObject(text: string): unknown {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start === -1 || end === -1 || end < start) {
-    throw new TranslationGradingError("AIの応答からJSONを読み取れませんでした。");
+    throw new TranslationGradingError(
+      "AIの応答からJSONを読み取れませんでした。",
+    );
   }
   try {
     return JSON.parse(text.slice(start, end + 1));
@@ -99,7 +96,7 @@ export async function gradeTranslation(
       "AI添削の設定が完了していません（OPENROUTER_API_KEYが未設定です）。管理者に連絡してください。",
     );
   }
-  const model = process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
+  const models = resolveModels(process.env.OPENROUTER_MODEL);
 
   let response: Response;
   try {
@@ -110,7 +107,7 @@ export async function gradeTranslation(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model,
+        models,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: buildUserPrompt(input) },
@@ -132,6 +129,7 @@ export async function gradeTranslation(
   }
 
   const data = (await response.json()) as {
+    model?: string;
     choices?: { message?: { content?: string } }[];
   };
   const text = data.choices?.[0]?.message?.content;
@@ -140,5 +138,6 @@ export async function gradeTranslation(
   }
 
   const feedback = toFeedback(extractJsonObject(text), input.scoreMax);
-  return { feedback, model };
+  // フォールバックで切り替わることがあるので、実際に応答したモデルを記録する
+  return { feedback, model: data.model ?? models[0] };
 }
