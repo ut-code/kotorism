@@ -80,10 +80,7 @@ function readComment(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function toFeedback(
-  raw: unknown,
-  criteriaMax: EssayCriteriaMax,
-): EssayFeedback {
+function toFeedback(raw: unknown, criteriaMax: EssayCriteriaMax): EssayFeedback {
   if (typeof raw !== "object" || raw === null) {
     throw new EssayGradingError("AIの応答の形式が想定と異なります。");
   }
@@ -93,9 +90,7 @@ function toFeedback(
     ESSAY_CRITERIA.map(({ key }) => {
       const entry = record[key];
       const entryObj =
-        typeof entry === "object" && entry !== null
-          ? (entry as Record<string, unknown>)
-          : {};
+        typeof entry === "object" && entry !== null ? (entry as Record<string, unknown>) : {};
       return [
         key,
         {

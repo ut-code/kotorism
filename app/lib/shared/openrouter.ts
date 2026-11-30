@@ -18,8 +18,6 @@ const MAX_FALLBACK_MODELS = 3;
 // OPENROUTER_MODEL環境変数が指定されていればそれを最優先にし、残りをデフォルトのモデルで埋める
 export function resolveModels(override: string | undefined): string[] {
   const preferred = override?.trim();
-  const models = preferred
-    ? [preferred, ...DEFAULT_MODELS]
-    : [...DEFAULT_MODELS];
+  const models = preferred ? [preferred, ...DEFAULT_MODELS] : [...DEFAULT_MODELS];
   return [...new Set(models)].slice(0, MAX_FALLBACK_MODELS);
 }
