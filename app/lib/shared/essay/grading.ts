@@ -5,11 +5,7 @@ import {
   type EssayCriterionKey,
   type EssayFeedback,
 } from "./types";
-
-// OpenRouterの無料枠モデル。無料モデルは提供元の混雑で一時的に429（レート制限）になることがあるため、
-// 空き状況の良いモデルを選んでいる。より良い無料モデルが出た場合はOPENROUTER_MODEL環境変数で上書きできる
-const DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b:free";
-const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+import { OPENROUTER_URL, resolveModels } from "../openrouter";
 
 export class EssayGradingError extends Error {}
 
@@ -122,7 +118,7 @@ export async function gradeEssay(
       "AI添削の設定が完了していません（OPENROUTER_API_KEYが未設定です）。管理者に連絡してください。",
     );
   }
-  const model = process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
+  const models = resolveModels(process.env.OPENROUTER_MODEL);
 
   let response: Response;
   try {
@@ -133,7 +129,7 @@ export async function gradeEssay(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model,
+        models,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: buildUserPrompt(input) },
@@ -155,6 +151,7 @@ export async function gradeEssay(
   }
 
   const data = (await response.json()) as {
+    model?: string;
     choices?: { message?: { content?: string } }[];
   };
   const text = data.choices?.[0]?.message?.content;
@@ -163,5 +160,6 @@ export async function gradeEssay(
   }
 
   const feedback = toFeedback(extractJsonObject(text), input.criteriaMax);
-  return { feedback, model };
+  // フォールバックで切り替わることがあるので、実際に応答したモデルを記録する
+  return { feedback, model: data.model ?? models[0] };
 }
