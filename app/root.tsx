@@ -80,6 +80,9 @@ export const links: Route.LinksFunction = () => [
 const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);}catch(e){}})()`;
 // 同じセッションでスプラッシュ画面(components/SplashScreen.tsx)を表示済みなら、初回描画前に非表示にする
 const SPLASH_SCRIPT = `(function(){try{if(sessionStorage.getItem("vb-splash-seen"))document.documentElement.classList.add("vb-splash-seen");}catch(e){}})()`;
+// Google タグマネージャー
+const GTM_ID = "GTM-NZ2CZFPM";
+const GTAG_SCRIPT = `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());`;
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -91,6 +94,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
+        <script async src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`} />
+        <script dangerouslySetInnerHTML={{ __html: GTAG_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
         {children}
