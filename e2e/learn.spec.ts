@@ -57,9 +57,7 @@ test.describe("学習教材", () => {
     await expect(negation).toBeChecked();
   });
 
-  test("演習を開いただけでは未着手のままで、結果画面まで進むと状態が変わる", async ({
-    page,
-  }) => {
+  test("演習を開いただけでは未着手のままで、結果画面まで進むと状態が変わる", async ({ page }) => {
     const card = page
       .locator(".group")
       .filter({ has: page.getByRole("link", { name: "文法クイズ（基本1）" }) });
@@ -91,7 +89,9 @@ test.describe("学習教材", () => {
   test("表完成演習は答え合わせを終えるまで未着手のまま", async ({ page }) => {
     const card = page
       .locator(".group")
-      .filter({ has: page.getByRole("link", { name: "人称代名詞・所有形容詞・冠詞・指示詞の表完成演習" }) });
+      .filter({
+        has: page.getByRole("link", { name: "人称代名詞・所有形容詞・冠詞・指示詞の表完成演習" }),
+      });
 
     await page.goto("/learn/french/04");
     await page.getByRole("link", { name: "学習教材一覧に戻る" }).click();
