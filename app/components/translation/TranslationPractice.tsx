@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { useLocation } from "react-router";
 
 import { ChineseImeInput } from "@/components/chinese/ChineseImeInput";
+import { useSectionPracticeCompletion } from "@/components/learn/SectionPracticeCompletion";
 import { apiGet, apiPost } from "@/lib/shared/api-client";
 import { AccentTextarea } from "@/components/practice/AccentTextarea";
 import { getPracticeLanguage } from "@/lib/shared/practice-languages";
@@ -54,6 +55,7 @@ const dateFormatter = new Intl.DateTimeFormat("ja-JP", {
 });
 
 export function TranslationPractice({ languageSlug, languageLabel }: TranslationPracticeProps) {
+  const completePractice = useSectionPracticeCompletion();
   const problems = getTranslationProblems(languageSlug);
   const topics = useMemo(() => getTranslationTopics(languageSlug), [languageSlug]);
   const practiceLanguage = getPracticeLanguage(languageSlug);
@@ -78,6 +80,7 @@ export function TranslationPractice({ languageSlug, languageLabel }: Translation
   const [activeProblem, setActiveProblem] = useState<ResolvedProblem | null>(null);
   const [content, setContent] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [completionSaveFailed, setCompletionSaveFailed] = useState(false);
   const [pending, startTransition] = useTransition();
   const [lastSubmission, setLastSubmission] = useState<TranslationSubmissionDTO | null>(null);
   const [history, setHistory] = useState<TranslationSubmissionDTO[]>([]);
@@ -142,6 +145,7 @@ export function TranslationPractice({ languageSlug, languageLabel }: Translation
     }
     setContent("");
     setError(null);
+    setCompletionSaveFailed(false);
     setLastSubmission(null);
     setPhase("writing");
   };
@@ -176,6 +180,12 @@ export function TranslationPractice({ languageSlug, languageLabel }: Translation
 
       setLastSubmission(result.submission);
       setHistory((prev) => [result.submission, ...prev]);
+      try {
+        await completePractice?.();
+      } catch (error) {
+        console.error("Failed to save section practice completion", error);
+        setCompletionSaveFailed(true);
+      }
       setPhase("result");
     });
   };
@@ -397,6 +407,11 @@ export function TranslationPractice({ languageSlug, languageLabel }: Translation
 
       {phase === "result" && lastSubmission && (
         <div className="space-y-6">
+          {completionSaveFailed && (
+            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+              練習の完了を保存できませんでした。通信状況を確認して、もう一度お試しください。
+            </p>
+          )}
           <TranslationFeedbackCard languageLabel={languageLabel} submission={lastSubmission} />
           <div className="flex justify-center">
             <button

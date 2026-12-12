@@ -38,6 +38,14 @@ describe.each([
 });
 
 it.each([
+  { language: "chinese", sectionSlug: "01" },
+  { language: "chinese", sectionSlug: "02" },
+  { language: "french", sectionSlug: "01" },
+  { language: "french", sectionSlug: "02" },
+  { language: "german", sectionSlug: "01" },
+  { language: "german", sectionSlug: "02" },
+  { language: "spanish", sectionSlug: "01" },
+  { language: "spanish", sectionSlug: "02" },
   { language: "french", sectionSlug: "04" },
   { language: "german", sectionSlug: "04" },
   { language: "spanish", sectionSlug: "04" },
