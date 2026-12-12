@@ -69,7 +69,9 @@ export const quizQuestionSchema = z.object({
   cardId: z.string(),
   // 出題する見出し語
   head: z.string(),
-  // 正解（選んだ列の値）
+  // 問題文として表示する値
+  prompt: z.string(),
+  // 正解
   answer: z.string(),
   // 正解と同じ組の、ヒントの列の値（中国語のテンプレートで拼音を答えるときの意味）。無ければ空文字
   hint: z.string(),
@@ -84,7 +86,8 @@ export type QuizQuestion = z.infer<typeof quizQuestionSchema>;
 const quizProgressSchema = z.object({
   // 設定画面にいるときは保存しないので、問題を解いている途中か結果画面だけ
   phase: z.enum(["quiz", "result"]),
-  column: z.string(),
+  viewColumn: z.string(),
+  answerColumn: z.string(),
   roundSize: z.number().int().min(0),
   target: z.enum(["all", "starred"]),
   audio: z.enum(["on", "off"]),
@@ -98,17 +101,23 @@ const quizProgressSchema = z.object({
 
 export type QuizProgress = z.infer<typeof quizProgressSchema>;
 
-// 保存したクイズの途中経過を検証する。答える列が今は出題できない・出題元の単語が削除されている・
+// 保存したクイズの途中経過を検証する。選んだ列が今は使えない・出題元の単語が削除されている・
 // 数が合わないときは、作り直した方が安全なので null（設定画面から始める）にする
 export function restoreQuizProgress(
   saved: unknown,
-  { cardIds, quizColumns }: { cardIds: string[]; quizColumns: string[] },
+  {
+    cardIds,
+    columns,
+    answerColumns,
+  }: { cardIds: string[]; columns: string[]; answerColumns: string[] },
 ): QuizProgress | null {
   const parsed = quizProgressSchema.safeParse(saved);
   if (!parsed.success) return null;
   const progress = parsed.data;
 
-  if (!quizColumns.includes(progress.column)) return null;
+  if (!columns.includes(progress.viewColumn)) return null;
+  if (!answerColumns.includes(progress.answerColumn)) return null;
+  if (progress.viewColumn === progress.answerColumn) return null;
   const ids = new Set(cardIds);
   if (![...progress.questions, ...progress.mistakes].every((q) => ids.has(q.cardId))) return null;
   if (progress.index >= progress.questions.length) return null;

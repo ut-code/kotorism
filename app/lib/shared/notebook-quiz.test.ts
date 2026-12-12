@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildNotebookQuizQuestions,
   effectiveQuizRoundSize,
   NOTEBOOK_TEMPLATE_COLUMNS,
   quizHint,
@@ -96,6 +97,58 @@ describe("quizHint", () => {
   });
 });
 
+describe("buildNotebookQuizQuestions", () => {
+  const cards = [
+    {
+      id: "a",
+      head: "走る",
+      rows: [
+        { 単語: "走る", 意味: "run" },
+        { 単語: "走る", 意味: "sprint" },
+        { 単語: "走る", 意味: "共通" },
+        { 単語: "走る", 意味: "run" },
+      ],
+    },
+    {
+      id: "b",
+      head: "歩く",
+      rows: [
+        { 単語: "歩く", 意味: "walk" },
+        { 単語: "歩く", 意味: "共通" },
+      ],
+    },
+    { id: "c", head: "泳ぐ", rows: [{ 単語: "泳ぐ", 意味: "swim" }] },
+  ];
+
+  it("選んだ列の値を使って問題を作り、選んだ答え列の値を正解にする", () => {
+    const questions = buildNotebookQuizQuestions(cards, cards, "単語", "意味", 0, null, null);
+
+    expect(questions).toHaveLength(6);
+    expect(questions.find((question) => question.answer === "sprint")).toMatchObject({
+      head: "走る",
+      prompt: "走る",
+      answer: "sprint",
+    });
+    expect(questions.every((question) => question.choices.includes(question.answer))).toBe(true);
+  });
+
+  it("見せる列と答える列を入れ替えても、同じ組み合わせから問題を作る", () => {
+    const questions = buildNotebookQuizQuestions(cards, [cards[0]!], "意味", "単語", 0, null, null);
+
+    expect(questions).toHaveLength(3);
+    expect(questions).toContainEqual(
+      expect.objectContaining({ prompt: "sprint", head: "走る", answer: "走る" }),
+    );
+    expect(questions).toContainEqual(
+      expect.objectContaining({ prompt: "共通", head: "走る", answer: "走る" }),
+    );
+    expect(questions.every((question) => question.choices.includes(question.answer))).toBe(true);
+    expect(
+      questions.every((question) => new Set(question.choices).size === question.choices.length),
+    ).toBe(true);
+  });
+});
+
 describe("toggleQuizStar", () => {
   it("★が無ければ★をつけ、つけた回数を1増やす", () => {
     expect(toggleQuizStar({ starred: false, starCount: 0 })).toEqual({
@@ -133,13 +186,21 @@ describe("quizTargetCards", () => {
 });
 
 describe("クイズの問題数", () => {
-  it("見出し語ごとに、選んだ列の異なる値を1問と数える（空欄と重複は数えない）", () => {
+  it("選んだ2列の組み合わせを1問と数える（空欄と重複は数えない）", () => {
     const cards = [
-      { rows: [{ 意味: "走る" }, { 意味: "走る" }, { 意味: "急ぐ" }] },
-      { rows: [{ 意味: "" }] },
-      { rows: [{ 意味: "走る" }] },
+      {
+        head: "走る",
+        id: "a",
+        rows: [
+          { 単語: "run", 意味: "走る" },
+          { 単語: "run", 意味: "走る" },
+          { 単語: "sprint", 意味: "急ぐ" },
+        ],
+      },
+      { head: "猫", id: "b", rows: [{ 単語: "", 意味: "猫" }] },
+      { head: "走る", id: "c", rows: [{ 単語: "run", 意味: "走る" }] },
     ];
-    expect(quizQuestionCount(cards, "意味")).toBe(3);
+    expect(quizQuestionCount(cards, "単語", "意味")).toBe(3);
   });
 
   it("出題できる数以上の選択肢は出さず、「全問」は常に出す", () => {

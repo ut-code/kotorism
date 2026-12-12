@@ -13,12 +13,13 @@ import {
 } from "@/lib/shared/deck-progress";
 import type { NotebookLanguage } from "@/lib/shared/notebook-language";
 import {
+  buildNotebookQuizQuestions,
   effectiveQuizRoundSize,
-  quizHint,
   quizQuestionCount,
   quizRoundSizeOptions,
   quizSupport,
   quizTargetCards,
+  shuffleQuizItems,
   toggleQuizStar,
   type QuizStar,
   type QuizTarget,
@@ -35,51 +36,6 @@ type QuizCard = {
   starred?: boolean;
   starCount?: number;
 };
-
-const CHOICE_COUNT = 4;
-
-function shuffle<T>(items: T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
-
-// targets の見出し語1件につき、選んだ列に値のある組を1問ずつ出題の元にする（同じ見出し語・同じ正解は1問にまとめる）。
-// 誤答の選択肢は、出題しない単語も含めた単語帳全体（cards）から選ぶ
-function buildQuestions(
-  cards: QuizCard[],
-  targets: QuizCard[],
-  column: string,
-  roundSize: number,
-  hintColumn: string | null,
-  rubyColumn: string | null,
-): Question[] {
-  const pairs: Omit<Question, "choices">[] = [];
-  for (const card of targets) {
-    const answers = new Set(card.rows.map((row) => row[column]).filter(Boolean));
-    for (const answer of answers) {
-      const hint = hintColumn ? quizHint(card.rows, column, answer, hintColumn) : "";
-      const ruby = rubyColumn ? quizHint(card.rows, column, answer, rubyColumn) : "";
-      pairs.push({ cardId: card.id, head: card.head, answer, hint, ruby });
-    }
-  }
-  const allAnswers = [
-    ...new Set(cards.flatMap((card) => card.rows.map((row) => row[column])).filter(Boolean)),
-  ];
-
-  const picked = shuffle(pairs).slice(0, roundSize > 0 ? roundSize : pairs.length);
-  return picked.map((pair) => {
-    // 誤答の選択肢は、正解とは別の値の中からランダムに選ぶ
-    const wrong = shuffle(allAnswers.filter((value) => value !== pair.answer)).slice(
-      0,
-      CHOICE_COUNT - 1,
-    );
-    return { ...pair, choices: shuffle([pair.answer, ...wrong]) };
-  });
-}
 
 export default function QuizDeck({
   notebookId,
@@ -99,18 +55,24 @@ export default function QuizDeck({
   // 回答の記録（学習カレンダー用）。結果を画面に反映する必要は無いので、送りっぱなしにする
   const answerFetcher = useFetcher();
   const headColumn = columns[0] ?? "";
-  const bodyColumns = columns.slice(1);
+  const quizCards = cards.map((card) => ({
+    ...card,
+    rows: card.rows.map((row) => ({ ...row, [headColumn]: card.head })),
+  }));
 
-  // 選択肢を作るには、その列に異なる値が2種類以上必要。出題できる列だけを選択肢にする
-  const quizColumns = bodyColumns.filter((column) => {
+  // 答えの選択肢を作れるよう、2種類以上の値がある列を候補にする
+  const answerColumns = columns.filter((column) => {
     const values = new Set(
-      cards.flatMap((card) => card.rows.map((row) => row[column])).filter(Boolean),
+      quizCards.flatMap((card) => card.rows.map((row) => row[column])).filter(Boolean),
     );
     return values.size >= 2;
   });
 
   const [phase, setPhase] = useState<"settings" | "quiz" | "result">("settings");
-  const [column, setColumn] = useState(quizColumns[0] ?? "");
+  const [viewColumn, setViewColumn] = useState(headColumn);
+  const [answerColumn, setAnswerColumn] = useState(
+    answerColumns.find((column) => column !== headColumn) ?? answerColumns[0] ?? "",
+  );
   const [roundSize, setRoundSize] = useState(10);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [index, setIndex] = useState(0);
@@ -140,7 +102,8 @@ export default function QuizDeck({
       ? null
       : {
           phase,
-          column,
+          viewColumn,
+          answerColumn,
           roundSize,
           target,
           audio,
@@ -156,11 +119,13 @@ export default function QuizDeck({
     (saved) => {
       const restored = restoreQuizProgress(saved, {
         cardIds: cards.map((card) => card.id),
-        quizColumns,
+        columns,
+        answerColumns,
       });
       if (!restored) return;
       setPhase(restored.phase);
-      setColumn(restored.column);
+      setViewColumn(restored.viewColumn);
+      setAnswerColumn(restored.answerColumn);
       setRoundSize(restored.roundSize);
       setTarget(restored.target);
       setAudio(restored.audio);
@@ -175,13 +140,12 @@ export default function QuizDeck({
   const starredCount = quizTargetCards(cards, "starred", stars).length;
   // ★つきの単語が無くなったら、★つきのみは選べないので「すべて」に戻す
   const effectiveTarget: QuizTarget = starredCount > 0 ? target : "all";
-  const targetCards = quizTargetCards(cards, effectiveTarget, stars);
+  const targetCards = quizTargetCards(quizCards, effectiveTarget, stars);
   // 単語が少ないときは、出題できる数より多い問題数は選べず、初期値の10問も「全問」になる
-  const availableCount = quizQuestionCount(targetCards, column);
+  const availableCount = quizQuestionCount(targetCards, viewColumn, answerColumn);
   const effectiveRoundSize = effectiveQuizRoundSize(roundSize, availableCount);
-  // テンプレートの列のまま意味・拼音を答えるときだけ、見出し語を読み上げる
-  // （意味では単語を出したとき、拼音では答え合わせで。中国語では、意味なら拼音を、拼音なら意味を出す）
-  const support = quizSupport(columns, column, language);
+  // テンプレートの見出し語を表示して意味・拼音を答えるときだけ、読み上げや補助を使う
+  const support = viewColumn === headColumn ? quizSupport(columns, answerColumn, language) : null;
   // 読み上げは、補助の付く列を答えていて、設定で「読み上げる」を選んだときだけ
   const speech = audio === "on" ? support : null;
 
@@ -214,10 +178,10 @@ export default function QuizDeck({
     showQuestion(list[0]);
   };
 
-  if (quizColumns.length === 0) {
+  if (columns.length < 2 || answerColumns.length === 0) {
     return (
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        クイズには、見出し語以外の列に異なる値が入った単語が2つ以上必要です。単語を追加してから挑戦してください。
+        クイズには、異なる要素が2つ以上あり、答えの候補が2種類以上必要です。単語を追加してから挑戦してください。
       </p>
     );
   }
@@ -226,19 +190,20 @@ export default function QuizDeck({
     return (
       <div className="flex flex-col items-center gap-8">
         <section className="w-full">
-          <div className="mb-2 text-sm font-bold text-zinc-800 dark:text-zinc-100">答える列</div>
+          <div className="mb-2 text-sm font-bold text-zinc-800 dark:text-zinc-100">見る列</div>
           <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
-            「{headColumn}」を見て、選んだ列の内容を4択で答えます。
+            問題文に表示する列を選んでください。
           </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {quizColumns.map((name) => (
+          <div className="mb-6 flex flex-wrap justify-center gap-2">
+            {columns.map((name) => (
               <button
                 key={name}
                 type="button"
-                onClick={() => setColumn(name)}
-                aria-pressed={column === name}
+                onClick={() => setViewColumn(name)}
+                aria-label={`見る列: ${name}`}
+                aria-pressed={viewColumn === name}
                 className={`rounded-full px-4 py-1.5 text-sm font-bold transition-colors ${
-                  column === name
+                  viewColumn === name
                     ? "bg-button-notebook text-white"
                     : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                 }`}
@@ -247,6 +212,37 @@ export default function QuizDeck({
               </button>
             ))}
           </div>
+          <div className="mb-2 text-sm font-bold text-zinc-800 dark:text-zinc-100">答える列</div>
+          <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
+            見る列とは別の列を選んでください。
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {columns.map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => setAnswerColumn(name)}
+                disabled={!answerColumns.includes(name)}
+                aria-pressed={answerColumn === name}
+                className={`rounded-full px-4 py-1.5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  answerColumn === name
+                    ? "bg-button-notebook text-white"
+                    : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                }`}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          {viewColumn === answerColumn ? (
+            <p className="mt-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
+              見る列と答える列は、別々に選んでください。
+            </p>
+          ) : availableCount === 0 ? (
+            <p className="mt-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
+              この条件で出題できる問題がありません。別の要素か出題対象を選んでください。
+            </p>
+          ) : null}
         </section>
 
         {!readOnly && (
@@ -324,19 +320,25 @@ export default function QuizDeck({
 
         <button
           type="button"
+          disabled={
+            viewColumn === answerColumn ||
+            !answerColumns.includes(answerColumn) ||
+            availableCount === 0
+          }
           onClick={() =>
             start(
-              buildQuestions(
-                cards,
+              buildNotebookQuizQuestions(
+                quizCards,
                 targetCards,
-                column,
+                viewColumn,
+                answerColumn,
                 effectiveRoundSize,
                 support?.hintColumn ?? null,
                 support?.rubyColumn ?? null,
               ),
             )
           }
-          className="rounded-full bg-button-notebook px-10 py-3 font-bold text-white shadow-md transition-all hover:scale-105 hover:bg-button-notebook-hover"
+          className="rounded-full bg-button-notebook px-10 py-3 font-bold text-white shadow-md transition-all hover:scale-105 hover:bg-button-notebook-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100"
         >
           クイズを始める
         </button>
@@ -361,8 +363,11 @@ export default function QuizDeck({
             </div>
             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {mistakes.map((m) => (
-                <li key={`${m.head}:${m.answer}`} className="flex items-baseline gap-3 py-2">
-                  <span className="font-bold text-zinc-800 dark:text-zinc-100">{m.head}</span>
+                <li
+                  key={`${m.cardId}:${m.prompt}:${m.answer}`}
+                  className="flex items-baseline gap-3 py-2"
+                >
+                  <span className="font-bold text-zinc-800 dark:text-zinc-100">{m.prompt}</span>
                   <span className="text-zinc-600 dark:text-zinc-300">{m.answer}</span>
                 </li>
               ))}
@@ -376,7 +381,7 @@ export default function QuizDeck({
           {mistakes.length > 0 && (
             <button
               type="button"
-              onClick={() => start(shuffle(mistakes))}
+              onClick={() => start(shuffleQuizItems(mistakes))}
               className="rounded-full bg-button-notebook px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-button-notebook-hover"
             >
               間違えた単語だけもう一度
@@ -445,7 +450,7 @@ export default function QuizDeck({
       </div>
 
       <div className="mt-6 text-xs text-zinc-500 dark:text-zinc-500">
-        {headColumn} → {column}
+        {viewColumn} → {answerColumn}
       </div>
       {question.ruby && (
         <div data-quiz-ruby className="mt-1 text-base text-zinc-500 dark:text-zinc-400">
@@ -453,7 +458,7 @@ export default function QuizDeck({
         </div>
       )}
       <div data-quiz-head className="mt-1 text-3xl font-bold text-zinc-800 dark:text-zinc-100">
-        {question.head}
+        {question.prompt}
       </div>
       {speech?.speakOn === "question" && (
         <div className="mt-3">
