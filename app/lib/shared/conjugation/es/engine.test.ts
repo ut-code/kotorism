@@ -64,11 +64,11 @@ describe("buildConjugation (スペイン語・規則動詞)", () => {
     expect(vivirTable.indicativo.pretéritoIndefinido[5]).toBe("vivieron");
   });
 
-  it("未来・条件法は原形に語尾を付けて作る", () => {
+  it("未来・過去未来は原形に語尾を付けて作る", () => {
     const table = buildConjugation(hablar);
     expect(table.indicativo.futuroSimple[0]).toBe("hablaré");
     expect(table.indicativo.futuroSimple[5]).toBe("hablarán");
-    expect(table.condicional.simple[3]).toBe("hablaríamos");
+    expect(table.indicativo.pasadoFuturo[3]).toBe("hablaríamos");
   });
 
   it("複合時制は haber + 過去分詞で作る", () => {
@@ -76,7 +76,7 @@ describe("buildConjugation (スペイン語・規則動詞)", () => {
     expect(table.indicativo.pretéritoPerfectoCompuesto[0]).toBe("he hablado");
     expect(table.indicativo.pretéritoPluscuamperfecto[0]).toBe("había hablado");
     expect(table.indicativo.futuroCompuesto[0]).toBe("habré hablado");
-    expect(table.condicional.compuesto[0]).toBe("habría hablado");
+    expect(table.indicativo.pasadoFuturoCompuesto[0]).toBe("habría hablado");
     expect(table.subjuntivo.pretéritoPerfecto[0]).toBe("haya hablado");
     expect(buildConjugation(comer).indicativo.pretéritoPerfectoCompuesto[0]).toBe("he comido");
   });
@@ -95,10 +95,10 @@ describe("buildConjugation (スペイン語・不規則動詞)", () => {
     futuroStem: "tendr",
   };
 
-  it("未来・条件法は原形ではなく futuroStem から作る", () => {
+  it("未来・過去未来は原形ではなく futuroStem から作る", () => {
     const table = buildConjugation(tener);
     expect(table.indicativo.futuroSimple[0]).toBe("tendré");
-    expect(table.condicional.simple[0]).toBe("tendría");
+    expect(table.indicativo.pasadoFuturo[0]).toBe("tendría");
   });
 
   it("線過去は原形から規則的に導き、完全な例外形(ser)があれば上書きを使う", () => {
@@ -126,12 +126,15 @@ describe("formsFor (スペイン語)", () => {
   it("法と時制から活用形の6つ組を引く", () => {
     const table = buildConjugation(hablar);
     expect(formsFor(table, "indicativo", "presente")).toBe(table.indicativo.presente);
-    expect(formsFor(table, "condicional", "simple")).toBe(table.condicional.simple);
+    expect(formsFor(table, "indicativo", "pasadoFuturo")).toBe(table.indicativo.pasadoFuturo);
     expect(formsFor(table, "subjuntivo", "presente")).toBe(table.subjuntivo.presente);
   });
 
   it("知らない法はエラーにする", () => {
     expect(() => formsFor(buildConjugation(hablar), "imperativo", "presente")).toThrow(
+      /unknown mood/,
+    );
+    expect(() => formsFor(buildConjugation(hablar), "condicional", "simple")).toThrow(
       /unknown mood/,
     );
   });

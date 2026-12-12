@@ -28,7 +28,7 @@ describe("出題する時制・法", () => {
       "indicativo.pretéritoImperfecto",
       "indicativo.pretéritoPerfectoCompuesto",
       "indicativo.futuroSimple",
-      "condicional.simple",
+      "indicativo.pasadoFuturo",
       "subjuntivo.presente",
     ]);
   });
