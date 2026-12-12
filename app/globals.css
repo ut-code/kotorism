@@ -392,3 +392,33 @@ body {
     animation: none;
   }
 }
+
+@keyframes card-slide-next {
+  from {
+    opacity: 0;
+    transform: translateY(50px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes card-slide-prev {
+  from {
+    opacity: 0;
+    transform: translateY(-50px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-card-next {
+  animation: card-slide-next 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-card-prev {
+  animation: card-slide-prev 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
