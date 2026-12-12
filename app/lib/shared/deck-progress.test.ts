@@ -41,6 +41,7 @@ describe("restoreQuizProgress", () => {
   const question = (cardId: string, answer: string) => ({
     cardId,
     head: `head-${cardId}`,
+    prompt: `head-${cardId}`,
     answer,
     hint: "",
     ruby: "",
@@ -48,7 +49,8 @@ describe("restoreQuizProgress", () => {
   });
   const base: QuizProgress = {
     phase: "quiz",
-    column: "意味",
+    viewColumn: "単語",
+    answerColumn: "意味",
     roundSize: 10,
     target: "all",
     audio: "on",
@@ -58,16 +60,24 @@ describe("restoreQuizProgress", () => {
     mistakes: [question("a", "犬")],
     correctCount: 0,
   };
-  const context = { cardIds: ["a", "b"], quizColumns: ["意味"] };
+  const context = {
+    cardIds: ["a", "b"],
+    columns: ["単語", "意味"],
+    answerColumns: ["単語", "意味"],
+  };
 
   it("今の単語帳と合う途中経過はそのまま戻す", () => {
     expect(restoreQuizProgress(base, context)).toEqual(base);
     const answered = { ...base, selected: "猫" };
     expect(restoreQuizProgress(answered, context)).toEqual(answered);
+    const reversed = { ...base, viewColumn: "意味", answerColumn: "単語" };
+    expect(restoreQuizProgress(reversed, context)).toEqual(reversed);
   });
 
-  it("答える列が出題できなくなっていたら null", () => {
-    expect(restoreQuizProgress(base, { ...context, quizColumns: ["発音"] })).toBeNull();
+  it("選んだ列が無効・同じ列になっていたら null", () => {
+    expect(restoreQuizProgress(base, { ...context, answerColumns: ["単語"] })).toBeNull();
+    expect(restoreQuizProgress(base, { ...context, columns: ["発音"] })).toBeNull();
+    expect(restoreQuizProgress({ ...base, answerColumn: "単語" }, context)).toBeNull();
   });
 
   it("出題元の単語が削除されていたら null", () => {

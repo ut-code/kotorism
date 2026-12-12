@@ -3,6 +3,7 @@
 // 中国語で拼音を答えるときは意味をヒントとして出し、意味を答えるときは拼音を見出し語の上に出す
 
 import type { NotebookLanguage } from "@/lib/shared/notebook-language";
+import type { QuizQuestion } from "./deck-progress";
 
 // 各言語のテンプレートの1行目。テンプレートのダウンロードと共有する
 export const NOTEBOOK_TEMPLATE_COLUMNS = {
@@ -94,6 +95,27 @@ export function quizSupport(
   return null;
 }
 
+export type NotebookQuizCard = {
+  id: string;
+  head: string;
+  rows: Record<string, string>[];
+};
+
+const QUIZ_CHOICE_COUNT = 4;
+
+function shuffle<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+export function shuffleQuizItems<T>(items: T[]): T[] {
+  return shuffle(items);
+}
+
 // 正解と同じ組（行）にある、ヒントの列の値を重複なくつなげる
 export function quizHint(
   rows: Record<string, string>[],
@@ -106,6 +128,54 @@ export function quizHint(
     .map((row) => row[hintColumn])
     .filter(Boolean);
   return [...new Set(hints)].join("、");
+}
+
+// 選んだ2列の対応する値からクイズ問題を作る
+export function buildNotebookQuizQuestions(
+  cards: NotebookQuizCard[],
+  targets: NotebookQuizCard[],
+  viewColumn: string,
+  answerColumn: string,
+  roundSize: number,
+  hintColumn: string | null,
+  rubyColumn: string | null,
+): QuizQuestion[] {
+  const pairs: Omit<QuizQuestion, "choices">[] = [];
+
+  for (const card of targets) {
+    const seenPairs = new Set<string>();
+    for (const row of card.rows) {
+      const prompt = row[viewColumn];
+      const answer = row[answerColumn];
+      if (!prompt || !answer) continue;
+      const key = JSON.stringify([prompt, answer]);
+      if (seenPairs.has(key)) continue;
+      seenPairs.add(key);
+      const hint = hintColumn ? quizHint(card.rows, answerColumn, answer, hintColumn) : "";
+      const ruby = rubyColumn ? quizHint(card.rows, answerColumn, answer, rubyColumn) : "";
+      pairs.push({
+        cardId: card.id,
+        head: card.head,
+        prompt,
+        answer,
+        hint,
+        ruby,
+      });
+    }
+  }
+
+  const allAnswers = [
+    ...new Set(cards.flatMap((card) => card.rows.map((row) => row[answerColumn])).filter(Boolean)),
+  ];
+  const picked = shuffle(pairs).slice(0, roundSize > 0 ? roundSize : pairs.length);
+
+  return picked.map((pair) => {
+    const wrong = shuffle(allAnswers.filter((value) => value !== pair.answer)).slice(
+      0,
+      QUIZ_CHOICE_COUNT - 1,
+    );
+    return { ...pair, choices: shuffle([pair.answer, ...wrong]) };
+  });
 }
 
 // クイズ中に付け外しする★（自分の CardProgress の starred / starCount）
@@ -130,12 +200,21 @@ export function quizTargetCards<T extends { id: string }>(
   return cards.filter((card) => stars[card.id]?.starred);
 }
 
-// 出題できる問題の数。見出し語1件につき、選んだ列の異なる値を1問と数える（同じ答えは1問にまとめる）
-export function quizQuestionCount(cards: { rows: Record<string, string>[] }[], column: string) {
-  return cards.reduce(
-    (sum, card) => sum + new Set(card.rows.map((row) => row[column]).filter(Boolean)).size,
-    0,
-  );
+// 選んだ2列の組み合わせごとに問題数を数える（空欄と重複は数えない）
+export function quizQuestionCount(
+  cards: NotebookQuizCard[],
+  viewColumn: string,
+  answerColumn: string,
+) {
+  return cards.reduce((sum, card) => {
+    const pairs = new Set<string>();
+    for (const row of card.rows) {
+      const prompt = row[viewColumn];
+      const answer = row[answerColumn];
+      if (prompt && answer) pairs.add(JSON.stringify([prompt, answer]));
+    }
+    return sum + pairs.size;
+  }, 0);
 }
 
 const QUIZ_ROUND_SIZES = [5, 10, 20];
