@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useSectionPracticeCompletion } from "@/components/learn/SectionPracticeCompletion";
 import { CollapsibleChoice } from "@/components/practice/PracticeControls";
 import { apiPost } from "@/lib/shared/api-client";
 import { estimateMinutes } from "@/lib/shared/learn/practice-estimate";
@@ -56,6 +57,7 @@ function recordAnswer(correct: boolean) {
 }
 
 export default function HanziQuiz() {
+  const completePractice = useSectionPracticeCompletion();
   const [phase, setPhase] = useState<"settings" | "quiz" | "result">("settings");
   const [direction, setDirection] = useState<Direction>("toJapanese");
   const [roundSize, setRoundSize] = useState(10);
@@ -64,6 +66,8 @@ export default function HanziQuiz() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mistakes, setMistakes] = useState<CharacterCompare[]>([]);
   const [correctCount, setCorrectCount] = useState(0);
+  const [completionSaveFailed, setCompletionSaveFailed] = useState(false);
+  const [isCompleting, setIsCompleting] = useState(false);
 
   function start(items: CharacterCompare[], size: number) {
     setQuestions(buildQuestions(items, size));
@@ -71,6 +75,7 @@ export default function HanziQuiz() {
     setSelectedId(null);
     setMistakes([]);
     setCorrectCount(0);
+    setCompletionSaveFailed(false);
     setPhase("quiz");
   }
 
@@ -119,6 +124,11 @@ export default function HanziQuiz() {
     const percent = questions.length > 0 ? Math.round((correctCount / questions.length) * 100) : 0;
     return (
       <div className="flex flex-col items-center gap-6 rounded-2xl border border-tealblue-200 bg-white p-6 text-center dark:border-tealblue-900/40 dark:bg-zinc-950">
+        {completionSaveFailed && (
+          <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+            練習の完了を保存できませんでした。通信状況を確認して、もう一度お試しください。
+          </p>
+        )}
         <div>
           <div className="text-sm text-zinc-500 dark:text-zinc-400">結果</div>
           <div className="mt-1 text-4xl font-bold text-zinc-900 dark:text-zinc-50">
@@ -188,8 +198,18 @@ export default function HanziQuiz() {
     recordAnswer(correct);
   }
 
-  function next() {
+  async function next() {
+    if (isCompleting) return;
     if (isLast) {
+      setIsCompleting(true);
+      try {
+        await completePractice?.();
+      } catch (error) {
+        console.error("Failed to save section practice completion", error);
+        setCompletionSaveFailed(true);
+      } finally {
+        setIsCompleting(false);
+      }
       setPhase("result");
     } else {
       setIndex((i) => i + 1);
@@ -265,10 +285,11 @@ export default function HanziQuiz() {
             <button
               type="button"
               onClick={next}
+              disabled={isCompleting}
               autoFocus
               className="rounded-full bg-button-learn px-10 py-3 font-bold text-white shadow-md transition-all hover:bg-button-learn-hover"
             >
-              {isLast ? "結果を見る" : "次の問題へ"}
+              {isCompleting ? "保存中…" : isLast ? "結果を見る" : "次の問題へ"}
             </button>
           </div>
         </div>

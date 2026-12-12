@@ -1,9 +1,12 @@
+import { useCallback } from "react";
 import { Outlet, useLocation } from "react-router";
 import { PhraseText } from "@/components/PhraseText";
 
 import BackLink from "@/components/learn/BackLink";
+import { SectionPracticeCompletionContext } from "@/components/learn/SectionPracticeCompletion";
 import type { SectionSummary } from "@/lib/shared/learn/content";
 import { getLanguage } from "@/lib/shared/learn/languages";
+import { apiPost } from "@/lib/shared/api-client";
 import { SectionReviewControls } from "@/components/learn/SectionReviewControls";
 import { SectionViewTracker } from "@/components/learn/SectionViewTracker";
 
@@ -23,6 +26,14 @@ export default function SectionLayout({
   const { pathname } = useLocation();
   const currentSlug = pathname.split("/")[3];
   const current = sections.find((section) => section.sectionSlug === currentSlug) ?? null;
+  const completePractice = useCallback(async () => {
+    if (!current?.hasPractice) return;
+    await apiPost("/api/learn", {
+      intent: "completePractice",
+      language: languageSlug,
+      sectionSlug: current.sectionSlug,
+    });
+  }, [current, languageSlug]);
 
   return (
     <main className={`flex flex-1 flex-col items-center px-6 py-16 ${className}`}>
@@ -50,7 +61,11 @@ export default function SectionLayout({
       )}
 
       <div className="learn-content mt-8 w-full max-w-3xl text-left">
-        <Outlet />
+        <SectionPracticeCompletionContext.Provider
+          value={current?.hasPractice ? completePractice : null}
+        >
+          <Outlet />
+        </SectionPracticeCompletionContext.Provider>
       </div>
     </main>
   );

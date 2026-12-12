@@ -2,6 +2,7 @@ import { prisma } from "@/lib/server/prisma.server";
 import { getCurrentUser } from "@/lib/server/session.server";
 import { recordSectionView as recordSectionViewForUser } from "@/lib/server/recent-activity.server";
 import { recordStudyEvent } from "@/lib/server/study-events.server";
+import { getSections } from "@/lib/shared/learn/content";
 import { getLanguage } from "@/lib/shared/learn/languages";
 import {
   applyManualToggle,
@@ -86,6 +87,24 @@ export async function recordSectionQuizAnswer(
   const next = applyQuizAnswer(await loadState(user.id, key), correct, new Date());
   await saveState(user.id, key, next);
   await recordSectionStudyEvent(user.id, "section_quiz", key);
+}
+
+// 演習を完了したときに記録する。未ログインや演習のないセクションは記録しない
+export async function completeSectionPractice(language: string, sectionSlug: string) {
+  const user = await getCurrentUser();
+  if (!user || !getLanguage(language)) return;
+
+  const sections = await getSections(language);
+  if (!sections.some((section) => section.sectionSlug === sectionSlug && section.hasPractice)) {
+    return;
+  }
+
+  const key: Key = { language, sectionSlug };
+  await prisma.sectionProgress.upsert({
+    where: uniqueWhere(user.id, key),
+    create: { userId: user.id, ...key, practiceCompleted: true },
+    update: { practiceCompleted: true },
+  });
 }
 
 // 「復習済みにする」ボタン。読み物セクションの自己申告用で、任意のセクションに使える

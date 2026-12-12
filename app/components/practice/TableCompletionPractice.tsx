@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
+import { useSectionPracticeCompletion } from "@/components/learn/SectionPracticeCompletion";
 import { loadGrammarTables } from "@/components/practice/data";
 import {
   CollapsibleChoice,
@@ -61,6 +62,7 @@ export default function TableCompletionPractice({
   language: PracticeLanguageSlug;
   section: string;
 }) {
+  const completePractice = useSectionPracticeCompletion();
   const lang = PRACTICE_LANGUAGES[language];
   const tables = useMemo(() => loadGrammarTables(language, section), [language, section]);
   const accentIndex = useMemo(() => buildAccentIndex(lang.accentCycles), [lang]);
@@ -73,6 +75,7 @@ export default function TableCompletionPractice({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState(false);
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [completionSaveFailed, setCompletionSaveFailed] = useState(false);
 
   const inputRefs = useRef(new Map<string, HTMLInputElement>());
   // カテゴリを選んだあとのスクロール先（表の先頭）
@@ -196,6 +199,17 @@ export default function TableCompletionPractice({
   }
 
   const correctCount = blankKeys.filter(isCorrect).length;
+
+  async function checkAnswers() {
+    setChecked(true);
+    setCompletionSaveFailed(false);
+    try {
+      await completePractice?.();
+    } catch (error) {
+      console.error("Failed to save section practice completion", error);
+      setCompletionSaveFailed(true);
+    }
+  }
 
   return (
     <div>
@@ -327,6 +341,11 @@ export default function TableCompletionPractice({
 
       <div className="mt-12 flex flex-col items-center gap-8">
         {checked && <ScoreSummary correct={correctCount} total={blankKeys.length} unit="か所" />}
+        {completionSaveFailed && (
+          <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+            練習の完了を保存できませんでした。通信状況を確認して、もう一度お試しください。
+          </p>
+        )}
         <div className="flex flex-wrap justify-center gap-3">
           {checked ? (
             <>
@@ -342,7 +361,7 @@ export default function TableCompletionPractice({
             </>
           ) : (
             <>
-              <PracticeButton onClick={() => setChecked(true)} disabled={blankKeys.length === 0}>
+              <PracticeButton onClick={checkAnswers} disabled={blankKeys.length === 0}>
                 答え合わせ
               </PracticeButton>
               <PracticeButton variant="secondary" onClick={() => restart(category, ratio)}>

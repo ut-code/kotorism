@@ -33,7 +33,7 @@ describe("parseLearnAction", () => {
       success: true,
       data: { intent: "quizAnswer", correct: true },
     });
-    for (const intent of ["markReviewed", "toggleManualTag", "recordView"]) {
+    for (const intent of ["completePractice", "markReviewed", "toggleManualTag", "recordView"]) {
       expect(parseLearnAction({ intent, ...key }).success).toBe(true);
     }
   });

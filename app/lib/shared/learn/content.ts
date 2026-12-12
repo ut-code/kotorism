@@ -6,6 +6,8 @@ export type SectionSummary = {
   // セクションの冒頭に出す説明（1〜2文）。セクションのページ自体には見出し・説明を書かず、
   // app/components/learn/SectionLayout.tsx がこの title と description から表示する
   description: string | null;
+  // セクション一覧で、ページ閲覧ではなく演習の完了をもって取り組み状況を更新するか
+  hasPractice: boolean;
   // 1問ずつ出題する演習のあるセクションだけ、その答え方（一覧のカードに所要時間の目安を出す）
   practiceKind: PracticeKind | null;
 };
@@ -23,8 +25,8 @@ const descriptions = import.meta.glob<string | undefined>(
     import: "description",
   },
 );
-// practiceKind は演習のあるセクションだけが export するので、名前で取り込まずモジュールごと受け取る
-const sectionModules = import.meta.glob<{ practiceKind?: PracticeKind }>(
+// 演習の有無と所要時間の目安に使う答え方を各ルートから取得する
+const sectionModules = import.meta.glob<{ hasPractice?: boolean; practiceKind?: PracticeKind }>(
   "../../../routes/learn._*.*.*/route.tsx",
   { eager: true },
 );
@@ -43,6 +45,9 @@ export async function getSections(languageSlug: string): Promise<SectionSummary[
                 sectionSlug: match[2],
                 title,
                 description: descriptions[file] ?? null,
+                hasPractice: Boolean(
+                  sectionModules[file]?.hasPractice || sectionModules[file]?.practiceKind,
+                ),
                 practiceKind: sectionModules[file]?.practiceKind ?? null,
               },
             ]

@@ -70,6 +70,8 @@ export default function LearnLanguagePage({ loaderData }: Route.ComponentProps) 
               practiceKind={section.practiceKind}
               status={sectionCardStatus({
                 viewed: viewedSlugs.has(section.sectionSlug),
+                hasPractice: section.hasPractice,
+                practiceCompleted: progress?.practiceCompleted ?? false,
                 attemptCount: progress?.attemptCount ?? 0,
                 correctCount: progress?.correctCount ?? 0,
               })}

@@ -36,3 +36,21 @@ describe.each([
     expect(titles.slice(first, first + order.length)).toEqual(order);
   });
 });
+
+it.each([
+  { language: "chinese", sectionSlug: "01" },
+  { language: "chinese", sectionSlug: "02" },
+  { language: "french", sectionSlug: "01" },
+  { language: "french", sectionSlug: "02" },
+  { language: "german", sectionSlug: "01" },
+  { language: "german", sectionSlug: "02" },
+  { language: "spanish", sectionSlug: "01" },
+  { language: "spanish", sectionSlug: "02" },
+  { language: "french", sectionSlug: "04" },
+  { language: "german", sectionSlug: "04" },
+  { language: "spanish", sectionSlug: "04" },
+  { language: "french", sectionSlug: "05" },
+])("$language/$sectionSlug は演習として扱う", async ({ language, sectionSlug }) => {
+  const section = (await getSections(language)).find((item) => item.sectionSlug === sectionSlug);
+  expect(section?.hasPractice).toBe(true);
+});

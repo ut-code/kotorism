@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { useLocation } from "react-router";
 
 import { ChineseImeInput } from "@/components/chinese/ChineseImeInput";
+import { useSectionPracticeCompletion } from "@/components/learn/SectionPracticeCompletion";
 import { AccentTextarea } from "@/components/practice/AccentTextarea";
 import { CollapsibleChoice, CollapsibleSetting } from "@/components/practice/PracticeControls";
 import { apiGet, apiPost } from "@/lib/shared/api-client";
@@ -61,6 +62,7 @@ const dateFormatter = new Intl.DateTimeFormat("ja-JP", {
 });
 
 export function EssayPractice({ languageSlug, languageLabel }: EssayPracticeProps) {
+  const completePractice = useSectionPracticeCompletion();
   const lengthUnit = getEssayLengthUnit(languageSlug);
   const unitLabel = essayLengthUnitLabel(lengthUnit);
   const topics = getEssayTopics(languageSlug);
@@ -79,6 +81,7 @@ export function EssayPractice({ languageSlug, languageLabel }: EssayPracticeProp
   const [activeTopic, setActiveTopic] = useState<ResolvedTopic | null>(null);
   const [content, setContent] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [completionSaveFailed, setCompletionSaveFailed] = useState(false);
   const [pending, startTransition] = useTransition();
   const [lastSubmission, setLastSubmission] = useState<EssaySubmissionDTO | null>(null);
   const [history, setHistory] = useState<EssaySubmissionDTO[]>([]);
@@ -123,6 +126,7 @@ export function EssayPractice({ languageSlug, languageLabel }: EssayPracticeProp
     }
     setContent("");
     setError(null);
+    setCompletionSaveFailed(false);
     setLastSubmission(null);
     setPhase("writing");
   };
@@ -158,6 +162,12 @@ export function EssayPractice({ languageSlug, languageLabel }: EssayPracticeProp
 
       setLastSubmission(result.submission);
       setHistory((prev) => [result.submission, ...prev]);
+      try {
+        await completePractice?.();
+      } catch (error) {
+        console.error("Failed to save section practice completion", error);
+        setCompletionSaveFailed(true);
+      }
       setPhase("result");
     });
   };
@@ -391,6 +401,11 @@ export function EssayPractice({ languageSlug, languageLabel }: EssayPracticeProp
 
       {phase === "result" && lastSubmission && (
         <div className="space-y-6">
+          {completionSaveFailed && (
+            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+              練習の完了を保存できませんでした。通信状況を確認して、もう一度お試しください。
+            </p>
+          )}
           <EssayFeedbackCard submission={lastSubmission} />
           <div className="flex justify-center">
             <button
