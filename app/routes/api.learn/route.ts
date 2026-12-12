@@ -1,4 +1,5 @@
 import {
+  completeSectionPractice,
   getSectionProgress,
   markSectionReviewed,
   recordSectionQuizAnswer,
@@ -30,6 +31,9 @@ export async function action({ request }: Route.ActionArgs) {
   switch (parsed.data.intent) {
     case "quizAnswer":
       await recordSectionQuizAnswer(language, sectionSlug, parsed.data.correct);
+      break;
+    case "completePractice":
+      await completeSectionPractice(language, sectionSlug);
       break;
     case "markReviewed":
       await markSectionReviewed(language, sectionSlug);

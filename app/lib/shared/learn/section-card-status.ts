@@ -1,6 +1,5 @@
 // /learn/[language] のセクション一覧のカードに小さく出す進み具合。
-// 記録しているのは「開いたことがあるか」（SectionView）と、クイズ形式のセクションの通算の正解数・回答数
-// （SectionProgress）だけなので、前回1回分の点数は出せない。通算の正解数を出す
+// 読み物は閲覧記録、演習は完了記録を使い、クイズ形式では通算の正解数・回答数も表示する
 export type SectionCardStatus =
   | { kind: "new" }
   | { kind: "started" }
@@ -8,17 +7,22 @@ export type SectionCardStatus =
 
 export function sectionCardStatus({
   viewed,
+  hasPractice,
+  practiceCompleted,
   attemptCount,
   correctCount,
 }: {
   viewed: boolean;
+  hasPractice: boolean;
+  practiceCompleted: boolean;
   attemptCount: number;
   correctCount: number;
 }): SectionCardStatus {
+  if (hasPractice && !practiceCompleted) return { kind: "new" };
   if (attemptCount > 0) {
     return { kind: "quiz", correct: Math.min(correctCount, attemptCount), attempts: attemptCount };
   }
-  return viewed ? { kind: "started" } : { kind: "new" };
+  return viewed || (hasPractice && practiceCompleted) ? { kind: "started" } : { kind: "new" };
 }
 
 export function sectionCardStatusLabel(status: SectionCardStatus): string {

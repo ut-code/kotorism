@@ -36,3 +36,13 @@ describe.each([
     expect(titles.slice(first, first + order.length)).toEqual(order);
   });
 });
+
+it.each([
+  { language: "french", sectionSlug: "04" },
+  { language: "german", sectionSlug: "04" },
+  { language: "spanish", sectionSlug: "04" },
+  { language: "french", sectionSlug: "05" },
+])("$language/$sectionSlug は演習として扱う", async ({ language, sectionSlug }) => {
+  const section = (await getSections(language)).find((item) => item.sectionSlug === sectionSlug);
+  expect(section?.hasPractice).toBe(true);
+});

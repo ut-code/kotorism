@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useSectionPracticeCompletion } from "@/components/learn/SectionPracticeCompletion";
 import { apiPost } from "@/lib/shared/api-client";
 import { Glyph, SpeakButton } from "./CompareCard";
 import { compareList, type CharacterCompare } from "./compare-data";
@@ -200,10 +201,12 @@ const toolButtonClass =
 function PracticeView({
   queue,
   onClose,
+  onComplete,
   onSave,
 }: {
   queue: CharacterCompare[];
   onClose: () => void;
+  onComplete: (() => Promise<void>) | null;
   onSave: (entry: Omit<SavedHandwriting, "id" | "savedAt">) => boolean;
 }) {
   const [index, setIndex] = useState(0);
@@ -212,6 +215,9 @@ function PracticeView({
   const [showModel, setShowModel] = useState(false);
   const [selfCheck, setSelfCheck] = useState<"ok" | "retry" | null>(null);
   const [saved, setSaved] = useState<"saved" | "failed" | null>(null);
+  const [hasCompletedQuestion, setHasCompletedQuestion] = useState(false);
+  const [completionSaveFailed, setCompletionSaveFailed] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const item = queue[index % queue.length];
 
   function resetForNext(nextIndex: number) {
@@ -225,7 +231,25 @@ function PracticeView({
 
   function judge(result: "ok" | "retry") {
     if (selfCheck === null) recordAnswer(result === "ok");
+    setHasCompletedQuestion(true);
     setSelfCheck(result);
+  }
+
+  async function finishPractice() {
+    if (isClosing) return;
+    if (hasCompletedQuestion && onComplete) {
+      setIsClosing(true);
+      try {
+        await onComplete();
+      } catch (error) {
+        console.error("Failed to save section practice completion", error);
+        setCompletionSaveFailed(true);
+        setIsClosing(false);
+        return;
+      }
+      setIsClosing(false);
+    }
+    onClose();
   }
 
   function save() {
@@ -246,10 +270,20 @@ function PracticeView({
         <span className="text-sm text-zinc-500 dark:text-zinc-400">
           {(index % queue.length) + 1} / {queue.length}
         </span>
-        <button type="button" onClick={onClose} className={toolButtonClass}>
-          練習を終える
+        <button
+          type="button"
+          onClick={finishPractice}
+          disabled={isClosing}
+          className={toolButtonClass}
+        >
+          {isClosing ? "保存中…" : "練習を終える"}
         </button>
       </div>
+      {completionSaveFailed && (
+        <p className="mt-3 text-center text-sm text-red-600 dark:text-red-400" role="alert">
+          練習の完了を保存できませんでした。通信状況を確認して、もう一度お試しください。
+        </p>
+      )}
 
       <div className="mx-auto mt-3 flex w-full max-w-md flex-col gap-4">
         <div className="flex items-center gap-4">
@@ -485,6 +519,7 @@ function SavedGallery({
 export default function HandwritingPractice() {
   const [queue, setQueue] = useState<CharacterCompare[] | null>(null);
   const saved = useSavedHandwritings();
+  const completePractice = useSectionPracticeCompletion();
 
   // スマホのフルスクリーン表示中は、後ろのページがスクロールしないようにする
   useEffect(() => {
@@ -497,7 +532,14 @@ export default function HandwritingPractice() {
   }, [queue]);
 
   if (queue) {
-    return <PracticeView queue={queue} onClose={() => setQueue(null)} onSave={saved.add} />;
+    return (
+      <PracticeView
+        queue={queue}
+        onClose={() => setQueue(null)}
+        onComplete={completePractice}
+        onSave={saved.add}
+      />
+    );
   }
 
   return (

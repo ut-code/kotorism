@@ -14,6 +14,7 @@ import {
   type QuizOutcome,
 } from "@/components/practice/QuizParts";
 import { AccentInput } from "@/components/verbs/AccentInput";
+import { useSectionPracticeCompletion } from "@/components/learn/SectionPracticeCompletion";
 import { estimateMinutes } from "@/lib/shared/learn/practice-estimate";
 
 // 1問ずつ出題する演習（穴埋め・数字・時間表現・動詞の活用・ピンイン・選択クイズ）の共通部品。
@@ -145,6 +146,9 @@ export function Quiz<Q extends QuizQuestion>({
   const [answer, setAnswer] = useState("");
   const [records, setRecords] = useState<AnswerRecord<Q>[]>([]);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [completionSaveFailed, setCompletionSaveFailed] = useState(false);
+  const [isCompleting, setIsCompleting] = useState(false);
+  const completePractice = useSectionPracticeCompletion();
 
   const rootRef = useRef<HTMLDivElement>(null);
   // 時間切れのときに、その時点の入力を記録するため（入力のたびにカウントダウンをやり直さないよう ref で持つ）
@@ -193,6 +197,7 @@ export function Quiz<Q extends QuizQuestion>({
     changeAnswer("");
     setRecords([]);
     setTimeLeft(timeLimit);
+    setCompletionSaveFailed(false);
     setPhase("playing");
     scrollToTop();
   };
@@ -217,13 +222,23 @@ export function Quiz<Q extends QuizQuestion>({
     onAnswered?.(question, outcome === "correct");
   };
 
-  const goNext = () => {
+  const goNext = async () => {
+    if (isCompleting) return;
     onLeaveQuestion?.();
     if (index + 1 < questions.length) {
       setIndex(index + 1);
       changeAnswer("");
       setTimeLeft(timeLimit);
     } else {
+      setIsCompleting(true);
+      try {
+        await completePractice?.();
+      } catch (error) {
+        console.error("Failed to save section practice completion", error);
+        setCompletionSaveFailed(true);
+      } finally {
+        setIsCompleting(false);
+      }
       setPhase("result");
       scrollToTop();
     }
@@ -237,7 +252,7 @@ export function Quiz<Q extends QuizQuestion>({
 
   const submitTyping = () => {
     if (current) {
-      goNext();
+      void goNext();
       return;
     }
     if (!question || !answer.trim()) return;
@@ -287,7 +302,7 @@ export function Quiz<Q extends QuizQuestion>({
       if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
         if (current) {
           e.preventDefault();
-          goNext();
+          void goNext();
         } else if (preview && answer) {
           e.preventDefault();
           submitChoice();
@@ -411,8 +426,12 @@ export function Quiz<Q extends QuizQuestion>({
 
           <div className="mt-8 flex justify-center gap-3">
             {current ? (
-              <PracticeButton onClick={goNext}>
-                {index + 1 < questions.length ? "次の問題へ" : "結果を見る"}
+              <PracticeButton onClick={goNext} disabled={isCompleting}>
+                {isCompleting
+                  ? "保存中…"
+                  : index + 1 < questions.length
+                    ? "次の問題へ"
+                    : "結果を見る"}
               </PracticeButton>
             ) : (
               <>
@@ -436,23 +455,30 @@ export function Quiz<Q extends QuizQuestion>({
       )}
 
       {phase === "result" && (
-        <QuizResult
-          correct={correctCount}
-          total={records.length}
-          lang={lang}
-          mistakes={records
-            .filter((r) => r.outcome !== "correct")
-            .map((r, i) => ({
-              key: `${r.item.id}-${i}`,
-              prompt: renderMistakePrompt(r.item),
-              given: r.given,
-              outcome: r.outcome,
-              answer: r.item.answer,
-            }))}
-          onRetryMistakes={retryMistakes}
-          onRetry={startNew}
-          onBack={backToSettings}
-        />
+        <>
+          {completionSaveFailed && (
+            <p className="mb-4 text-sm text-red-600 dark:text-red-400" role="alert">
+              練習の完了を保存できませんでした。通信状況を確認して、もう一度お試しください。
+            </p>
+          )}
+          <QuizResult
+            correct={correctCount}
+            total={records.length}
+            lang={lang}
+            mistakes={records
+              .filter((r) => r.outcome !== "correct")
+              .map((r, i) => ({
+                key: `${r.item.id}-${i}`,
+                prompt: renderMistakePrompt(r.item),
+                given: r.given,
+                outcome: r.outcome,
+                answer: r.item.answer,
+              }))}
+            onRetryMistakes={retryMistakes}
+            onRetry={startNew}
+            onBack={backToSettings}
+          />
+        </>
       )}
     </div>
   );

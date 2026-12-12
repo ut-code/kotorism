@@ -16,6 +16,7 @@ const sectionKeySchema = z.object(sectionKeyShape);
 // 進捗 API(POST)の本文。intent ごとに必要な項目が違う
 const learnActionSchema = z.discriminatedUnion("intent", [
   z.object({ intent: z.literal("quizAnswer"), ...sectionKeyShape, correct: z.boolean() }),
+  z.object({ intent: z.literal("completePractice"), ...sectionKeyShape }),
   z.object({ intent: z.literal("markReviewed"), ...sectionKeyShape }),
   z.object({ intent: z.literal("toggleManualTag"), ...sectionKeyShape }),
   z.object({ intent: z.literal("recordView"), ...sectionKeyShape }),

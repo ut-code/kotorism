@@ -151,6 +151,8 @@ model SectionProgress {
   // クイズ形式のセクション（例: 動詞活用ドリル）でのみ増える。読み物セクションでは常に0のまま
   attemptCount   Int       @default(0)
   correctCount   Int       @default(0)
+  // 演習を完了したか
+  practiceCompleted Boolean @default(false)
   // Leitner式の箱番号（0〜6）。「正解」または「復習済みにする」操作のたび+1、誤答で0に戻る
   box            Int       @default(0)
   // クイズでの誤答による自動タグ。読み物セクションでは（誤答が存在しないため）常にfalseのまま
