@@ -87,11 +87,9 @@ test.describe("学習教材", () => {
   });
 
   test("表完成演習は答え合わせを終えるまで未着手のまま", async ({ page }) => {
-    const card = page
-      .locator(".group")
-      .filter({
-        has: page.getByRole("link", { name: "人称代名詞・所有形容詞・冠詞・指示詞の表完成演習" }),
-      });
+    const card = page.locator(".group").filter({
+      has: page.getByRole("link", { name: "人称代名詞・所有形容詞・冠詞・指示詞の表完成演習" }),
+    });
 
     await page.goto("/learn/french/04");
     await page.getByRole("link", { name: "学習教材一覧に戻る" }).click();
