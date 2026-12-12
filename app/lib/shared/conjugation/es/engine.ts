@@ -2,7 +2,7 @@ import type { ConjugationTable, SixForms, VerbEntry } from "./types";
 import { HABER_FORMS } from "./auxiliaries";
 
 const FUTURO_ENDINGS = ["é", "ás", "á", "emos", "éis", "án"];
-const CONDICIONAL_ENDINGS = ["ía", "ías", "ía", "íamos", "íais", "ían"];
+const PASADO_FUTURO_ENDINGS = ["ía", "ías", "ía", "íamos", "íais", "ían"];
 const IMPERFECTO_AR_ENDINGS = ["aba", "abas", "aba", "ábamos", "abais", "aban"];
 const IMPERFECTO_ER_IR_ENDINGS = ["ía", "ías", "ía", "íamos", "íais", "ían"];
 
@@ -88,7 +88,7 @@ export function buildConjugation(verb: VerbEntry): ConjugationTable {
 
   const pretéritoImperfecto = deriveImperfecto(verb.infinitive, base.pretéritoImperfecto);
   const futuroSimple = withEndings(base.futuroStem, FUTURO_ENDINGS);
-  const condicionalSimple = withEndings(base.futuroStem, CONDICIONAL_ENDINGS);
+  const pasadoFuturo = withEndings(base.futuroStem, PASADO_FUTURO_ENDINGS);
 
   return {
     indicativo: {
@@ -99,10 +99,8 @@ export function buildConjugation(verb: VerbEntry): ConjugationTable {
       pretéritoPluscuamperfecto: buildCompound(HABER_FORMS.pretéritoImperfecto, base.participio),
       futuroSimple,
       futuroCompuesto: buildCompound(HABER_FORMS.futuroSimple, base.participio),
-    },
-    condicional: {
-      simple: condicionalSimple,
-      compuesto: buildCompound(HABER_FORMS.condicionalSimple, base.participio),
+      pasadoFuturo,
+      pasadoFuturoCompuesto: buildCompound(HABER_FORMS.pasadoFuturoSimple, base.participio),
     },
     subjuntivo: {
       presente: base.subjuntivoPresente,

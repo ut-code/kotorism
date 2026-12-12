@@ -4,7 +4,7 @@ interface HaberForms {
   presente: SixForms;
   pretéritoImperfecto: SixForms;
   futuroSimple: SixForms;
-  condicionalSimple: SixForms;
+  pasadoFuturoSimple: SixForms;
   subjuntivoPresente: SixForms;
 }
 
@@ -13,6 +13,6 @@ export const HABER_FORMS: HaberForms = {
   presente: ["he", "has", "ha", "hemos", "habéis", "han"],
   pretéritoImperfecto: ["había", "habías", "había", "habíamos", "habíais", "habían"],
   futuroSimple: ["habré", "habrás", "habrá", "habremos", "habréis", "habrán"],
-  condicionalSimple: ["habría", "habrías", "habría", "habríamos", "habríais", "habrían"],
+  pasadoFuturoSimple: ["habría", "habrías", "habría", "habríamos", "habríais", "habrían"],
   subjuntivoPresente: ["haya", "hayas", "haya", "hayamos", "hayáis", "hayan"],
 };
