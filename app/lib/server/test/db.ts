@@ -37,6 +37,7 @@ export function createNotebook(
     isPublic?: boolean;
     isCommunityShared?: boolean;
     allowCommunityEdits?: boolean;
+    language?: string | null;
   } = {},
 ) {
   return prisma.notebook.create({

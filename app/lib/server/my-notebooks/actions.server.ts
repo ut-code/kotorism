@@ -2,7 +2,11 @@ import { redirect } from "react-router";
 
 import { prisma } from "@/lib/server/prisma.server";
 import { requireUser } from "@/lib/server/session.server";
-import { requireNotebookRole } from "@/lib/server/notebook-access.server";
+import {
+  requireNotebookRole,
+  requireNotebookShareAccess,
+} from "@/lib/server/notebook-access.server";
+import { notFound } from "@/lib/server/http.server";
 import { ExcelParseError, parseExcelWorkbook } from "@/lib/shared/excel";
 import { EXCEL_UPLOAD_SIZE_ERROR, MAX_EXCEL_UPLOAD_SIZE } from "@/lib/shared/excel-constraints";
 import { normalizeCardData, type CardData } from "@/lib/shared/card-data";
@@ -22,6 +26,7 @@ import {
   parseNotebookLanguage,
   parseNotebookTitle,
   parseStarCount,
+  NOTEBOOK_TITLE_MAX_LENGTH,
 } from "@/lib/shared/notebook-schema";
 import { isBlankCardFields, pickCardFields } from "@/lib/shared/bulk-edit";
 import { compactRows, groupContinuationRows } from "@/lib/shared/card-groups";
@@ -173,6 +178,56 @@ export async function createBlankNotebook(formData: FormData): Promise<FormState
   throw redirect(`/my-notebooks/${notebook.id}?new=1${importQuery}`);
 }
 
+// 共有元を変更せず、ログインユーザーの単語帳として複製する
+export async function copySharedNotebook(notebookId: string): Promise<never> {
+  const user = await requireUser();
+  const source = await prisma.notebook.findUnique({
+    where: { id: notebookId },
+    include: { cards: { orderBy: { position: "asc" } } },
+  });
+  if (!source) notFound();
+  await requireNotebookShareAccess(source);
+
+  const copySuffix = "（コピー）";
+  const copyBase = `${source.title.slice(0, NOTEBOOK_TITLE_MAX_LENGTH - copySuffix.length)}${copySuffix}`;
+  const [existingTitles, top] = await Promise.all([
+    prisma.notebook.findMany({
+      where: { userId: user.id },
+      select: { title: true },
+    }),
+    prisma.notebook.aggregate({
+      where: { userId: user.id, favorite: false, studied: false },
+      _min: { listPosition: true },
+    }),
+  ]);
+  const existing = existingTitles.map((notebook) => notebook.title);
+  const title = existing.includes(copyBase) ? numberedTitle(copyBase, existing) : copyBase;
+  const copy = await prisma.notebook.create({
+    data: {
+      title,
+      columns: normalizeColumns(source.columns),
+      language: source.language,
+      userId: user.id,
+      isPublic: false,
+      isCommunityShared: false,
+      communitySharedAt: null,
+      allowCommunityEdits: false,
+      favorite: false,
+      studied: false,
+      listPosition: (top._min.listPosition ?? 1) - 1,
+      cards: {
+        create: source.cards.map((card) => ({
+          data: normalizeCardData(card.data),
+          position: card.position,
+        })),
+      },
+    },
+    select: { id: true },
+  });
+
+  throw redirect(`/my-notebooks/${copy.id}`);
+}
+
 // 単語帳のタイトルを変える。作成者のみ実行可能。
 // 自分の別の単語帳と名前が重なるときは、選び方（onDuplicate）が無ければ保存せずに候補を返し、
 // 選び方があれば「このまま」「番号を付ける」「今日の日付を付ける」のどれかで保存する
@@ -227,12 +282,24 @@ export async function toggleNotebookFavorite(notebookId: string): Promise<FormSt
   await requireNotebookRole(notebookId, user.id, "owner");
   const notebook = await prisma.notebook.findUniqueOrThrow({
     where: { id: notebookId },
-    select: { favorite: true },
+    select: { favorite: true, isCommunityShared: true },
   });
-  await prisma.notebook.update({
-    where: { id: notebookId },
-    data: { favorite: !notebook.favorite },
-  });
+  const isFavorite = !notebook.favorite;
+  await prisma.$transaction([
+    prisma.notebook.update({
+      where: { id: notebookId },
+      data: { favorite: isFavorite },
+    }),
+    notebook.isCommunityShared && isFavorite
+      ? prisma.communityNotebookFavorite.upsert({
+          where: { notebookId_userId: { notebookId, userId: user.id } },
+          create: { notebookId, userId: user.id },
+          update: {},
+        })
+      : prisma.communityNotebookFavorite.deleteMany({
+          where: { notebookId, userId: user.id },
+        }),
+  ]);
   return {};
 }
 
@@ -683,10 +750,31 @@ export async function updateNotebookCommunitySharing(
   });
   if (!settings.success) return { error: settings.error };
 
-  await prisma.notebook.update({
+  const notebook = await prisma.notebook.findUniqueOrThrow({
     where: { id: notebookId, userId: user.id },
-    data: settings.data,
+    select: { isCommunityShared: true, communitySharedAt: true, favorite: true },
   });
+  const communitySharedAt = settings.data.isCommunityShared
+    ? notebook.isCommunityShared && notebook.communitySharedAt
+      ? notebook.communitySharedAt
+      : new Date()
+    : null;
+
+  await prisma.$transaction([
+    prisma.notebook.update({
+      where: { id: notebookId, userId: user.id },
+      data: { ...settings.data, communitySharedAt },
+    }),
+    settings.data.isCommunityShared && notebook.favorite
+      ? prisma.communityNotebookFavorite.upsert({
+          where: { notebookId_userId: { notebookId, userId: user.id } },
+          create: { notebookId, userId: user.id },
+          update: {},
+        })
+      : prisma.communityNotebookFavorite.deleteMany({
+          where: { notebookId, userId: user.id },
+        }),
+  ]);
   return {};
 }
 

@@ -79,6 +79,46 @@ export const parseCommunitySharingSettings = (
 ): ParseResult<z.infer<typeof communitySharingSettingsSchema>> =>
   parseWith(communitySharingSettingsSchema, input);
 
+export const COMMUNITY_NOTEBOOK_SEARCH_MAX_LENGTH = 100;
+
+const communityNotebookFiltersSchema = z.object({
+  search: z
+    .string()
+    .trim()
+    .max(
+      COMMUNITY_NOTEBOOK_SEARCH_MAX_LENGTH,
+      `検索語は${COMMUNITY_NOTEBOOK_SEARCH_MAX_LENGTH}文字以内で入力してください。`,
+    )
+    .default(""),
+  language: z
+    .union([z.enum(NOTEBOOK_LANGUAGES), z.literal("other"), z.literal("")], {
+      error: "言語の指定が正しくありません。",
+    })
+    .default(""),
+  sortBy: z
+    .enum(["newest", "popular"], { error: "並び順の指定が正しくありません。" })
+    .default("newest"),
+});
+export const parseCommunityNotebookFilters = (
+  input: unknown,
+): ParseResult<z.infer<typeof communityNotebookFiltersSchema>> =>
+  parseWith(communityNotebookFiltersSchema, input);
+
+const communityNotebookFavoriteSchema = z.object({
+  notebookId: z
+    .string()
+    .trim()
+    .min(1, "単語帳の指定が正しくありません。")
+    .max(100, "単語帳の指定が正しくありません。"),
+  isFavorite: z
+    .enum(["true", "false"], { error: "お気に入りの設定が正しくありません。" })
+    .transform((value) => value === "true"),
+});
+export const parseCommunityNotebookFavorite = (
+  input: unknown,
+): ParseResult<z.infer<typeof communityNotebookFavoriteSchema>> =>
+  parseWith(communityNotebookFavoriteSchema, input);
+
 // 表の行（単語）・列の並べ替え。from 番目を、動かす前の並びでの insertAt 番目の間へ動かす（lib/shared/reorder.ts）。
 // 範囲（項目の数）はサーバー側で、実際の行・列の数と照らし合わせて確かめる
 const invalidMove = { error: "並べ替えの位置が正しくありません。" };

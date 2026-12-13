@@ -3,6 +3,7 @@ import { useFetcher, useFetchers } from "react-router";
 
 import Link from "@/components/Link";
 import DeleteNotebookButton from "@/components/my-notebooks/DeleteNotebookButton";
+import NotebookFavoriteButton from "@/components/my-notebooks/NotebookFavoriteButton";
 import { useLongPressDrag, type LongPressDragHandlers, type Point } from "@/hooks/useLongPressDrag";
 import { clampToGroup, notebookGroup, sortNotebooks } from "@/lib/shared/notebook-order";
 import { insertionIndex, moveToInsertionPoint } from "@/lib/shared/reorder";
@@ -154,7 +155,6 @@ function NotebookListItem({
 }) {
   // 項目全体が単語帳を開くリンクなので、リンクの上でも長押しで並べ替えられるようにする（ボタンの上は除く）
   const ref = useLongPressDrag(drag, dragDisabled, { ignore: "button, input" });
-  const favoriteFetcher = useFetcher();
   const studiedFetcher = useFetcher();
   const { studied } = notebook;
 
@@ -169,27 +169,11 @@ function NotebookListItem({
           : "border-coral-200 bg-white hover:border-coral-300 hover:shadow-coral-100 dark:border-coral-900/40 dark:bg-zinc-950 dark:hover:border-coral-700/60"
       } ${isDragSource ? "opacity-40" : ""}`}
     >
-      <button
-        type="button"
-        onClick={() =>
-          void favoriteFetcher.submit(
-            { intent: "toggleFavorite", notebookId: notebook.id },
-            { method: "post", action: "/my-notebooks" },
-          )
-        }
-        aria-label={notebook.favorite ? "お気に入りから外す" : "お気に入りに追加"}
-        aria-pressed={notebook.favorite}
-        title={
-          notebook.favorite ? "お気に入りから外す" : "お気に入りに追加（一覧の一番上に並びます）"
-        }
-        className={`shrink-0 transition-colors ${
-          notebook.favorite
-            ? "text-coral-500 hover:text-coral-600"
-            : "text-zinc-300 hover:text-coral-400 dark:text-zinc-600"
-        }`}
-      >
-        <HeartIcon filled={notebook.favorite} />
-      </button>
+      <NotebookFavoriteButton
+        notebookId={notebook.id}
+        isFavorite={notebook.favorite}
+        favoriteType="own"
+      />
       {/* マウスで押したまま動かしたときに、ブラウザがリンクそのものをドラッグし始めないようにする */}
       <Link href={`/my-notebooks/${notebook.id}`} draggable={false} className="flex-1 text-left">
         <p
@@ -224,23 +208,6 @@ function NotebookListItem({
       </button>
       <DeleteNotebookButton notebookId={notebook.id} />
     </li>
-  );
-}
-
-// お気に入りのハート。★は単語のブックマークで使っているので、単語帳のお気に入りはハートで区別する
-function HeartIcon({ filled }: { filled: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className="h-5 w-5"
-      fill={filled ? "currentColor" : "none"}
-      stroke="currentColor"
-      strokeWidth={filled ? 0 : 1.8}
-      strokeLinejoin="round"
-    >
-      <path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.5 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.5 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2Z" />
-    </svg>
   );
 }
 

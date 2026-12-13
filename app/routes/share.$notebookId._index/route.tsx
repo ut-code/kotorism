@@ -1,7 +1,10 @@
+import { Form } from "react-router";
+
 import Link from "@/components/Link";
 import { notFound } from "@/lib/server/http.server";
 
 import { prisma } from "@/lib/server/prisma.server";
+import { copySharedNotebook } from "@/lib/server/my-notebooks/actions.server";
 import { getNotebookRole, requireNotebookShareAccess } from "@/lib/server/notebook-access.server";
 import { getCurrentUser } from "@/lib/server/session.server";
 import { normalizeCardData } from "@/lib/shared/card-data";
@@ -48,6 +51,7 @@ export async function loader({ params }: Route.LoaderArgs) {
   return {
     notebook: { id: notebook.id, title: notebook.title },
     canEdit,
+    canCopy: user !== null,
     meta: {
       title: notebook.title,
       cardCount: cards.length,
@@ -63,6 +67,14 @@ export async function loader({ params }: Route.LoaderArgs) {
     bodyColumns,
     cards,
   };
+}
+
+export async function action({ params, request }: Route.ActionArgs) {
+  const formData = await request.formData();
+  if (formData.get("intent") !== "copySharedNotebook") {
+    throw new Response("Bad Request", { status: 400 });
+  }
+  return copySharedNotebook(params.notebookId);
 }
 
 // 共有リンクをDiscordなどに貼ったときに、単語帳の名前・語数が表示されるようにする。
@@ -91,7 +103,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => {
 };
 
 export default function SharedNotebookPage({ loaderData }: Route.ComponentProps) {
-  const { notebook, canEdit, columns, bodyColumns, cards } = loaderData;
+  const { notebook, canEdit, canCopy, columns, bodyColumns, cards } = loaderData;
 
   return (
     <main className="flex flex-1 flex-col items-center px-6 py-16">
@@ -107,34 +119,50 @@ export default function SharedNotebookPage({ loaderData }: Route.ComponentProps)
             </h1>
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-500">{cards.length}語</p>
           </div>
-          {(canEdit || cards.length > 0) && (
-            <div className="flex w-full flex-col gap-3 text-center sm:w-auto sm:flex-row sm:items-center">
-              {canEdit && (
-                <Link
-                  href={`/my-notebooks/${notebook.id}`}
-                  className="rounded-full border border-coral-300 px-5 py-2 text-sm font-medium whitespace-nowrap text-coral-700 transition-colors hover:bg-coral-50 dark:border-coral-900/50 dark:text-coral-300 dark:hover:bg-coral-950/20"
+          <div className="flex w-full flex-col gap-3 text-center sm:w-auto sm:flex-row sm:items-center">
+            {canCopy ? (
+              <Form method="post">
+                <input type="hidden" name="intent" value="copySharedNotebook" />
+                <button
+                  type="submit"
+                  className="rounded-full bg-button-notebook px-5 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-button-notebook-hover"
                 >
-                  編集する
+                  自分の単語帳にコピー
+                </button>
+              </Form>
+            ) : (
+              <Link
+                href={`/login?redirect=${encodeURIComponent(`/share/${notebook.id}`)}`}
+                className="rounded-full bg-button-notebook px-5 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-button-notebook-hover"
+              >
+                ログインしてコピー
+              </Link>
+            )}
+            {canEdit && (
+              <Link
+                href={`/my-notebooks/${notebook.id}`}
+                className="rounded-full border border-coral-300 px-5 py-2 text-sm font-medium whitespace-nowrap text-coral-700 transition-colors hover:bg-coral-50 dark:border-coral-900/50 dark:text-coral-300 dark:hover:bg-coral-950/20"
+              >
+                編集する
+              </Link>
+            )}
+            {cards.length > 0 && (
+              <>
+                <Link
+                  href={`/share/${notebook.id}/quiz`}
+                  className="rounded-full border border-black/[.08] px-5 py-2 text-sm font-medium whitespace-nowrap transition-colors hover:border-black/[.15] dark:border-white/[.145] dark:hover:border-white/[.25]"
+                >
+                  クイズに挑戦
                 </Link>
-              )}
-              {cards.length > 0 && (
-                <>
-                  <Link
-                    href={`/share/${notebook.id}/quiz`}
-                    className="rounded-full border border-black/[.08] px-5 py-2 text-sm font-medium whitespace-nowrap transition-colors hover:border-black/[.15] dark:border-white/[.145] dark:hover:border-white/[.25]"
-                  >
-                    クイズに挑戦
-                  </Link>
-                  <Link
-                    href={`/share/${notebook.id}/study`}
-                    className="rounded-full bg-black px-5 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-black dark:hover:bg-zinc-200"
-                  >
-                    暗記学習を始める
-                  </Link>
-                </>
-              )}
-            </div>
-          )}
+                <Link
+                  href={`/share/${notebook.id}/study`}
+                  className="rounded-full bg-black px-5 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-black dark:hover:bg-zinc-200"
+                >
+                  暗記学習を始める
+                </Link>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="mt-8 overflow-x-auto rounded-2xl border border-black/[.08] dark:border-white/[.145]">
