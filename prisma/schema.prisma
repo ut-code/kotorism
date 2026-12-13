@@ -19,6 +19,10 @@ model Notebook {
   columns      Json
   // trueの間、/share/[id] からログイン無しで閲覧できる
   isPublic     Boolean          @default(false)
+  // ログインユーザー向けの全体共有一覧に掲載する
+  isCommunityShared Boolean      @default(false)
+  // 全体共有中に、ログインユーザーが元の単語帳を編集できる
+  allowCommunityEdits Boolean    @default(false)
   // 作成者がお気に入りにしているか。My単語帳の一覧で、お気に入りを一番上にまとめて並べる
   favorite     Boolean          @default(false)
   // My単語帳の一覧での並び順（小さいほど上）。長押しで並べ替えると振り直す。
@@ -38,11 +42,12 @@ model Notebook {
   views        NotebookView[]
 
   @@index([userId])
+  @@index([isCommunityShared, createdAt])
   @@map("notebooks")
 }
 
 // 単語帳の共同編集者（招待リンク経由で参加したユーザー）。カード・列の追加/編集/削除が可能。
-// 閲覧のみの共有は別途 Notebook.isPublic の公開リンク（ログイン不要）が担うため、
+// 閲覧のみの共有はNotebookの公開リンクまたは全体共有が担うため、
 // ここでの共同編集者は常に編集可能（権限の区別を持たない）
 model NotebookShare {
   id         String   @id @default(cuid())

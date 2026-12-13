@@ -2,6 +2,8 @@ import Link from "@/components/Link";
 import { notFound } from "@/lib/server/http.server";
 
 import { prisma } from "@/lib/server/prisma.server";
+import { getNotebookRole, requireNotebookShareAccess } from "@/lib/server/notebook-access.server";
+import { getCurrentUser } from "@/lib/server/session.server";
 import { normalizeCardData } from "@/lib/shared/card-data";
 import { normalizeColumns } from "@/lib/shared/notebook-columns";
 import type { Route } from "./+types/route";
@@ -23,15 +25,21 @@ function computeRowSpans(values: string[]): number[] {
 export async function loader({ params }: Route.LoaderArgs) {
   const { notebookId } = params;
 
-  // isPublicな単語帳のみ取得する。非公開・存在しないIDの場合は404にする
+  // リンク公開またはログインユーザー向けの全体共有が有効な単語帳だけ表示する
   const notebook = await prisma.notebook.findUnique({
-    where: { id: notebookId, isPublic: true },
+    where: { id: notebookId },
     include: { cards: { orderBy: { position: "asc" } } },
   });
 
   if (!notebook) {
     notFound();
   }
+  await requireNotebookShareAccess(notebook);
+  const user = await getCurrentUser();
+  const canEdit =
+    user !== null &&
+    notebook.isCommunityShared &&
+    (await getNotebookRole(notebookId, user.id)) !== null;
 
   const columns = normalizeColumns(notebook.columns);
   const bodyColumns = columns.slice(1);
@@ -39,14 +47,17 @@ export async function loader({ params }: Route.LoaderArgs) {
 
   return {
     notebook: { id: notebook.id, title: notebook.title },
+    canEdit,
     meta: {
       title: notebook.title,
       cardCount: cards.length,
-      // OGP画像などの相対URLを絶対URLにするための基準。アプリのオリジンは認証と同じ環境変数を使う
-      ogImageUrl: new URL(
-        `/share/${notebook.id}/opengraph-image`,
-        process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
-      ).toString(),
+      // ログインが必要な全体共有は画像URLを公開せず、リンク公開のみOGP画像を表示する
+      ogImageUrl: notebook.isPublic
+        ? new URL(
+            `/share/${notebook.id}/opengraph-image`,
+            process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+          ).toString()
+        : null,
     },
     columns,
     bodyColumns,
@@ -67,21 +78,27 @@ export const meta: Route.MetaFunction = ({ loaderData }) => {
     { property: "og:description", content: description },
     { property: "og:type", content: "website" },
     { property: "og:site_name", content: "ことりずむ" },
-    { property: "og:image", content: ogImageUrl },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: title },
     { name: "twitter:description", content: description },
-    { name: "twitter:image", content: ogImageUrl },
+    ...(ogImageUrl
+      ? [
+          { property: "og:image", content: ogImageUrl },
+          { name: "twitter:image", content: ogImageUrl },
+        ]
+      : []),
   ];
 };
 
 export default function SharedNotebookPage({ loaderData }: Route.ComponentProps) {
-  const { notebook, columns, bodyColumns, cards } = loaderData;
+  const { notebook, canEdit, columns, bodyColumns, cards } = loaderData;
 
   return (
     <main className="flex flex-1 flex-col items-center px-6 py-16">
       <div className="w-full max-w-4xl">
-        <p className="text-sm text-zinc-500 dark:text-zinc-500">共有された単語帳（閲覧専用）</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-500">
+          {canEdit ? "全体共有された単語帳" : "共有された単語帳（閲覧専用）"}
+        </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -90,20 +107,32 @@ export default function SharedNotebookPage({ loaderData }: Route.ComponentProps)
             </h1>
             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-500">{cards.length}語</p>
           </div>
-          {cards.length > 0 && (
+          {(canEdit || cards.length > 0) && (
             <div className="flex w-full flex-col gap-3 text-center sm:w-auto sm:flex-row sm:items-center">
-              <Link
-                href={`/share/${notebook.id}/quiz`}
-                className="rounded-full border border-black/[.08] px-5 py-2 text-sm font-medium whitespace-nowrap transition-colors hover:border-black/[.15] dark:border-white/[.145] dark:hover:border-white/[.25]"
-              >
-                クイズに挑戦
-              </Link>
-              <Link
-                href={`/share/${notebook.id}/study`}
-                className="rounded-full bg-black px-5 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-black dark:hover:bg-zinc-200"
-              >
-                暗記学習を始める
-              </Link>
+              {canEdit && (
+                <Link
+                  href={`/my-notebooks/${notebook.id}`}
+                  className="rounded-full border border-coral-300 px-5 py-2 text-sm font-medium whitespace-nowrap text-coral-700 transition-colors hover:bg-coral-50 dark:border-coral-900/50 dark:text-coral-300 dark:hover:bg-coral-950/20"
+                >
+                  編集する
+                </Link>
+              )}
+              {cards.length > 0 && (
+                <>
+                  <Link
+                    href={`/share/${notebook.id}/quiz`}
+                    className="rounded-full border border-black/[.08] px-5 py-2 text-sm font-medium whitespace-nowrap transition-colors hover:border-black/[.15] dark:border-white/[.145] dark:hover:border-white/[.25]"
+                  >
+                    クイズに挑戦
+                  </Link>
+                  <Link
+                    href={`/share/${notebook.id}/study`}
+                    className="rounded-full bg-black px-5 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-50 dark:text-black dark:hover:bg-zinc-200"
+                  >
+                    暗記学習を始める
+                  </Link>
+                </>
+              )}
             </div>
           )}
         </div>

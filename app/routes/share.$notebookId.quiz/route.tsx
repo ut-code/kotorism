@@ -4,6 +4,7 @@ import QuizDeck from "@/components/my-notebooks/QuizDeck";
 import { notFound } from "@/lib/server/http.server";
 
 import { prisma } from "@/lib/server/prisma.server";
+import { requireNotebookShareAccess } from "@/lib/server/notebook-access.server";
 import { normalizeCardData } from "@/lib/shared/card-data";
 import { normalizeColumns } from "@/lib/shared/notebook-columns";
 import { normalizeNotebookLanguage } from "@/lib/shared/notebook-language";
@@ -12,16 +13,16 @@ import type { Route } from "./+types/route";
 export async function loader({ params }: Route.LoaderArgs) {
   const { notebookId } = params;
 
-  // 共有リンクを知っていれば誰でも（ログインしていなくても）解ける。
-  // isPublicな単語帳のみ取得し、非公開・存在しないIDの場合は404にする
+  // リンク公開は誰でも、全体共有はログインユーザーだけが解ける
   const notebook = await prisma.notebook.findUnique({
-    where: { id: notebookId, isPublic: true },
+    where: { id: notebookId },
     include: { cards: { orderBy: { position: "asc" } } },
   });
 
   if (!notebook) {
     notFound();
   }
+  await requireNotebookShareAccess(notebook);
   if (notebook.cards.length === 0) {
     throw redirect(`/share/${notebook.id}`);
   }

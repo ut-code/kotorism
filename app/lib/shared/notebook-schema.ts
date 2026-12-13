@@ -58,6 +58,27 @@ const notebookLanguageSchema = z
 export const parseNotebookLanguage = (input: unknown): ParseResult<NotebookLanguage | null> =>
   parseWith(notebookLanguageSchema, input);
 
+const communitySharingSettingsSchema = z
+  .object({
+    isCommunityShared: z
+      .enum(["true", "false"], { error: "全体共有の設定が正しくありません。" })
+      .transform((value) => value === "true"),
+    allowCommunityEdits: z
+      .enum(["true", "false"], { error: "編集許可の設定が正しくありません。" })
+      .transform((value) => value === "true"),
+  })
+  .refine(
+    ({ isCommunityShared, allowCommunityEdits }) => isCommunityShared || !allowCommunityEdits,
+    {
+      path: ["allowCommunityEdits"],
+      message: "全体共有を有効にしてから編集を許可してください。",
+    },
+  );
+export const parseCommunitySharingSettings = (
+  input: unknown,
+): ParseResult<z.infer<typeof communitySharingSettingsSchema>> =>
+  parseWith(communitySharingSettingsSchema, input);
+
 // 表の行（単語）・列の並べ替え。from 番目を、動かす前の並びでの insertAt 番目の間へ動かす（lib/shared/reorder.ts）。
 // 範囲（項目の数）はサーバー側で、実際の行・列の数と照らし合わせて確かめる
 const invalidMove = { error: "並べ替えの位置が正しくありません。" };

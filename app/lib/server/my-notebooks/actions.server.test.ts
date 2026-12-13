@@ -36,6 +36,7 @@ import {
   setStarCount,
   toggleNotebookFavorite,
   toggleNotebookPublic,
+  updateNotebookCommunitySharing,
   toggleNotebookStudied,
   toggleStar,
   updateCard,
@@ -471,6 +472,55 @@ describe("toggleNotebookPublic", () => {
     for (const user of [editor, stranger]) {
       loginAs(user);
       await expect(toggleNotebookPublic(notebook.id)).rejects.toThrow();
+    }
+  });
+});
+
+describe("updateNotebookCommunitySharing", () => {
+  it("作成者が全体共有と編集許可を設定でき、共有停止時は編集許可も無効にする", async () => {
+    loginAs(owner);
+    await expect(
+      updateNotebookCommunitySharing(
+        notebook.id,
+        form({ isCommunityShared: "true", allowCommunityEdits: "true" }),
+      ),
+    ).resolves.toEqual({});
+    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).toMatchObject({
+      isCommunityShared: true,
+      allowCommunityEdits: true,
+    });
+
+    await updateNotebookCommunitySharing(
+      notebook.id,
+      form({ isCommunityShared: "false", allowCommunityEdits: "false" }),
+    );
+    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).toMatchObject({
+      isCommunityShared: false,
+      allowCommunityEdits: false,
+    });
+  });
+
+  it("不正な組み合わせは保存せず、作成者以外は設定を変更できない", async () => {
+    loginAs(owner);
+    await expect(
+      updateNotebookCommunitySharing(
+        notebook.id,
+        form({ isCommunityShared: "false", allowCommunityEdits: "true" }),
+      ),
+    ).resolves.toMatchObject({ error: expect.any(String) });
+    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).toMatchObject({
+      isCommunityShared: false,
+      allowCommunityEdits: false,
+    });
+
+    for (const user of [editor, stranger]) {
+      loginAs(user);
+      await expect(
+        updateNotebookCommunitySharing(
+          notebook.id,
+          form({ isCommunityShared: "true", allowCommunityEdits: "false" }),
+        ),
+      ).rejects.toThrow();
     }
   });
 });

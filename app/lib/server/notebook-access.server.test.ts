@@ -26,9 +26,28 @@ describe("getNotebookRole", () => {
     expect(await getNotebookRole("no-such-notebook", owner.id)).toBeNull();
   });
 
-  it("公開設定(isPublic)は編集権限を与えない", async () => {
+  it("リンク公開だけでは編集権限を与えない", async () => {
     const publicNotebook = await createNotebook(owner.id, { isPublic: true });
     expect(await getNotebookRole(publicNotebook.id, stranger.id)).toBeNull();
+  });
+
+  it("全体共有中に編集を許可すると、ログインユーザーに編集権限を与える", async () => {
+    const communityNotebook = await createNotebook(owner.id, {
+      isCommunityShared: true,
+      allowCommunityEdits: true,
+    });
+    expect(await getNotebookRole(communityNotebook.id, stranger.id)).toBe("communityEditor");
+    await expect(requireNotebookRole(communityNotebook.id, stranger.id, "member")).resolves.toBe(
+      "communityEditor",
+    );
+    await expect(requireNotebookRole(communityNotebook.id, stranger.id, "owner")).rejects.toThrow();
+  });
+
+  it("全体共有が停止中、または閲覧のみなら編集権限を与えない", async () => {
+    const unshared = await createNotebook(owner.id, { allowCommunityEdits: true });
+    const readOnly = await createNotebook(owner.id, { isCommunityShared: true });
+    expect(await getNotebookRole(unshared.id, stranger.id)).toBeNull();
+    expect(await getNotebookRole(readOnly.id, stranger.id)).toBeNull();
   });
 });
 

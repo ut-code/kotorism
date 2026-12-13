@@ -23,7 +23,7 @@ import type { Route } from "./+types/root";
 import "./globals.css";
 
 // ログイン必須のパス
-const PROTECTED_PREFIXES = ["/my-notebooks", "/learn", "/history"];
+const PROTECTED_PREFIXES = ["/my-notebooks", "/community-notebooks", "/learn", "/history"];
 
 // 全リクエストの入口。リクエストを AsyncLocalStorage に載せて、loader・action から
 // requireUser() などを引数なしで呼べるようにする。

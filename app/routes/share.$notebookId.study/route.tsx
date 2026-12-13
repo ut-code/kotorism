@@ -2,6 +2,7 @@ import { redirect } from "react-router";
 import { notFound } from "@/lib/server/http.server";
 
 import { prisma } from "@/lib/server/prisma.server";
+import { requireNotebookShareAccess } from "@/lib/server/notebook-access.server";
 import PublicStudyDeck from "./PublicStudyDeck";
 import { normalizeCardData } from "@/lib/shared/card-data";
 import { normalizeColumns } from "@/lib/shared/notebook-columns";
@@ -11,13 +12,14 @@ export async function loader({ params }: Route.LoaderArgs) {
   const { notebookId } = params;
 
   const notebook = await prisma.notebook.findUnique({
-    where: { id: notebookId, isPublic: true },
+    where: { id: notebookId },
     include: { cards: { orderBy: { position: "asc" } } },
   });
 
   if (!notebook) {
     notFound();
   }
+  await requireNotebookShareAccess(notebook);
   if (notebook.cards.length === 0) {
     throw redirect(`/share/${notebook.id}`);
   }

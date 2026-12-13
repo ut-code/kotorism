@@ -85,6 +85,12 @@ export default function MyNotebooksPage({ loaderData }: Route.ComponentProps) {
           <NotebookGuideButton />
           <StarColorSettings />
         </div>
+        <Link
+          href="/community-notebooks"
+          className="mt-4 text-sm font-medium text-coral-700 underline-offset-4 hover:underline dark:text-coral-300"
+        >
+          全体共有された単語帳を探す
+        </Link>
       </div>
 
       <section className="mt-12 w-full max-w-2xl">

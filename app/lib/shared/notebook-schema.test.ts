@@ -14,6 +14,7 @@ import {
   parseNotebookLanguage,
   parseNotebookTitle,
   parseNewNotebookTitle,
+  parseCommunitySharingSettings,
   DEFAULT_NOTEBOOK_TITLE,
   parseStarCount,
 } from "./notebook-schema";
@@ -119,5 +120,43 @@ describe("parseNotebookLanguage", () => {
     for (const input of ["english", null, 1]) {
       expect(parseNotebookLanguage(input).success).toBe(false);
     }
+  });
+});
+
+describe("parseCommunitySharingSettings", () => {
+  it("全体共有と編集許可の設定を boolean に変換する", () => {
+    expect(
+      parseCommunitySharingSettings({
+        isCommunityShared: "true",
+        allowCommunityEdits: "true",
+      }),
+    ).toEqual({
+      success: true,
+      data: { isCommunityShared: true, allowCommunityEdits: true },
+    });
+  });
+
+  it("全体共有を停止するときは編集許可も無効にし、不正な値を拒否する", () => {
+    expect(
+      parseCommunitySharingSettings({
+        isCommunityShared: "false",
+        allowCommunityEdits: "false",
+      }),
+    ).toEqual({
+      success: true,
+      data: { isCommunityShared: false, allowCommunityEdits: false },
+    });
+    expect(
+      parseCommunitySharingSettings({
+        isCommunityShared: "false",
+        allowCommunityEdits: "true",
+      }).success,
+    ).toBe(false);
+    expect(
+      parseCommunitySharingSettings({
+        isCommunityShared: "yes",
+        allowCommunityEdits: "false",
+      }).success,
+    ).toBe(false);
   });
 });

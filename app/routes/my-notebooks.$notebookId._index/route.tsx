@@ -19,6 +19,7 @@ import ResetAllStarsButton, {
 import NotebookMoreMenu from "@/components/my-notebooks/NotebookMoreMenu";
 import StarIcon from "@/components/StarIcon";
 import EyeIcon from "@/components/EyeIcon";
+import CommunityNotebookShareSettings from "@/components/my-notebooks/CommunityNotebookShareSettings";
 import ShareNotebookButton from "@/components/my-notebooks/ShareNotebookButton";
 import ShareManager from "@/components/my-notebooks/ShareManager";
 import { normalizeCardData } from "@/lib/shared/card-data";
@@ -43,6 +44,7 @@ import {
   resetStar,
   setStarCount,
   toggleNotebookPublic,
+  updateNotebookCommunitySharing,
   toggleStar,
   updateCard,
   updateCards,
@@ -105,6 +107,8 @@ export async function action({ request, params }: Route.ActionArgs) {
         return moveCard(notebookId, formData);
       case "togglePublic":
         return toggleNotebookPublic(notebookId);
+      case "updateCommunitySharing":
+        return updateNotebookCommunitySharing(notebookId, formData);
       case "deleteNotebook":
         return deleteNotebook(notebookId);
       case "renameNotebook":
@@ -198,12 +202,15 @@ export async function loader({ params }: Route.LoaderArgs) {
       id: notebook.id,
       title: notebook.title,
       isPublic: notebook.isPublic,
+      isCommunityShared: notebook.isCommunityShared,
+      allowCommunityEdits: notebook.allowCommunityEdits,
       language: normalizeNotebookLanguage(notebook.language),
       cardCount: notebook.cards.length,
       // 共同編集者として開いたときに「〇〇さんから共有」と出す、作成者の名前
       ownerName: notebook.user.name,
     },
     isOwner,
+    isCommunityEditor: role === "communityEditor",
     invites,
     shares: shares.map((share) => ({
       id: share.id,
@@ -221,8 +228,17 @@ const BULK_EDIT_FORM_ID = "bulk-edit-cards";
 const noFormState: FormState = {};
 
 export default function NotebookPage({ loaderData }: Route.ComponentProps) {
-  const { notebook, isOwner, invites, shares, columns, cards, starredCount, hasAnyStars } =
-    loaderData;
+  const {
+    notebook,
+    isOwner,
+    isCommunityEditor,
+    invites,
+    shares,
+    columns,
+    cards,
+    starredCount,
+    hasAnyStars,
+  } = loaderData;
 
   // ホームの「Excelから取り込む」から作った直後（?import=1）は、取り込み欄を開いた状態で始める。
   // ?import=1 はすぐ URL から外す（NotebookTitle）ので、最初の値だけを覚えておく
@@ -271,7 +287,7 @@ export default function NotebookPage({ loaderData }: Route.ComponentProps) {
               {notebook.cardCount}語
               {!isOwner && (
                 <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                  共同編集者として参加中
+                  {isCommunityEditor ? "全体共有から編集可能" : "共同編集者として参加中"}
                 </span>
               )}
             </p>
@@ -350,6 +366,16 @@ export default function NotebookPage({ loaderData }: Route.ComponentProps) {
               >
                 閉じる
               </button>
+            </div>
+            <div>
+              <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">
+                ログインユーザー向けの一覧に掲載する共有設定です。
+              </p>
+              <CommunityNotebookShareSettings
+                notebookId={notebook.id}
+                isCommunityShared={notebook.isCommunityShared}
+                allowCommunityEdits={notebook.allowCommunityEdits}
+              />
             </div>
             <div>
               <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">

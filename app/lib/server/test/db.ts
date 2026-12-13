@@ -31,7 +31,14 @@ export function createUser() {
   });
 }
 
-export function createNotebook(ownerId: string, overrides: { isPublic?: boolean } = {}) {
+export function createNotebook(
+  ownerId: string,
+  overrides: {
+    isPublic?: boolean;
+    isCommunityShared?: boolean;
+    allowCommunityEdits?: boolean;
+  } = {},
+) {
   return prisma.notebook.create({
     data: {
       title: "テスト用の単語帳",

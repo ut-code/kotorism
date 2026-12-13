@@ -15,6 +15,7 @@ import {
   parseCardHead,
   parseCardValue,
   parseColumnName,
+  parseCommunitySharingSettings,
   parseDuplicateChoice,
   parseMove,
   parseNewNotebookTitle,
@@ -666,6 +667,27 @@ export async function toggleNotebookPublic(notebookId: string) {
     where: { id: notebookId },
     data: { isPublic: !notebook.isPublic },
   });
+}
+
+// 全体共有の掲載と、ログインユーザーへの編集許可を作成者が設定する
+export async function updateNotebookCommunitySharing(
+  notebookId: string,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await requireUser();
+  await requireNotebookRole(notebookId, user.id, "owner");
+
+  const settings = parseCommunitySharingSettings({
+    isCommunityShared: formData.get("isCommunityShared"),
+    allowCommunityEdits: formData.get("allowCommunityEdits"),
+  });
+  if (!settings.success) return { error: settings.error };
+
+  await prisma.notebook.update({
+    where: { id: notebookId, userId: user.id },
+    data: settings.data,
+  });
+  return {};
 }
 
 // 単語の★を付け外しする。付けるときだけ starCount を+1し、外してもstarCountは減らさない。
