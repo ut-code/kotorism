@@ -64,17 +64,15 @@ export default function CardRow({
 
   // ★は一回分のみ記録する
   const submit = useSubmit();
-  const [starOverride, setStarOverride] = useState<{
-    baseStarred: boolean;
-    starred: boolean;
-  } | null>(null);
-
-  const displayedStarred =
-    starOverride && starOverride.baseStarred === card.starred ? starOverride.starred : card.starred;
+  const [starOverride, setStarOverride] = useState<boolean | null>(null);
+  if (starOverride !== null && card.starred === starOverride) {
+    setStarOverride(null);
+  }
+  const displayedStarred = starOverride ?? card.starred;
 
   function handleToggleStar() {
     const next = !displayedStarred;
-    setStarOverride({ baseStarred: card.starred, starred: next });
+    setStarOverride(next);
     void submit(
       { intent: "toggleStar", cardId: card.id },
       {

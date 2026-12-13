@@ -420,7 +420,7 @@ export default function NotebookPage({ loaderData }: Route.ComponentProps) {
           <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
             <span className="inline-flex items-center gap-1">
               <StarIcon filled={false} className="h-3.5 w-3.5" />
-              ★の数（押すたびに増える）
+              単語の保存
             </span>
             <span className="inline-flex items-center gap-1">
               <EyeIcon className="h-3.5 w-3.5" />

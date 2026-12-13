@@ -23,7 +23,7 @@ export default function ResetAllStarsButton({
       intent="resetAllStars"
       className="flex"
       onSubmit={(event) => {
-        if (!window.confirm("この単語帳の★の回数をすべてリセットします。よろしいですか？")) {
+        if (!window.confirm("この単語帳の★をすべてリセットします。よろしいですか？")) {
           event.preventDefault();
         }
       }}
