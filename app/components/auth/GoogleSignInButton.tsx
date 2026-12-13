@@ -14,6 +14,8 @@ export default function GoogleSignInButton({ label }: { label: string }) {
     await authClient.signIn.social({
       provider: "google",
       callbackURL: safeRedirectPath(searchParams.get("redirect")),
+      // アプリのログアウト後に別のGoogleテストユーザーを選べるよう、開発環境では選択画面を出す
+      additionalParams: import.meta.env.DEV ? { prompt: "select_account" } : undefined,
       // 失敗時は Google から戻ってきた先で理由を出せるよう、ログイン画面へ ?error= つきで戻す
       errorCallbackURL: "/login",
     });

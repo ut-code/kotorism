@@ -39,7 +39,13 @@ export async function getRecentNotebooks(userId: string): Promise<RecentNotebook
   const rows = await prisma.notebookView.findMany({
     where: {
       userId,
-      notebook: { OR: [{ userId }, { shares: { some: { userId } } }] },
+      notebook: {
+        OR: [
+          { userId },
+          { shares: { some: { userId } } },
+          { isCommunityShared: true, allowCommunityEdits: true },
+        ],
+      },
     },
     orderBy: { lastViewedAt: "desc" },
     take: RECENT_NOTEBOOK_LIMIT,

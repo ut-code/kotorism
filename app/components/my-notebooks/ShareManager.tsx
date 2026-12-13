@@ -7,7 +7,7 @@ type Invite = { id: string; token: string };
 type Share = { id: string; userName: string };
 
 // 単語帳の共同編集者（招待リンク・参加済みメンバー）を管理するパネル。作成者にのみ表示する。
-// 参加すると常に編集可能になる（閲覧のみの共有は別途「リンクで一般公開」が担う）。
+// 参加すると常に編集可能になる（閲覧のみの共有はリンク公開・全体共有の設定が担う）。
 // 単語帳のページでは「共有」を押して開いた欄の中に、枠と「閉じる」なしで開いた状態で出す（embedded）
 export default function ShareManager({
   notebookId,

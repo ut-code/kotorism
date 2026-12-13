@@ -11,6 +11,7 @@ import {
   createNotebook,
   createUser,
   redirectLocation,
+  runMigration,
 } from "@/lib/server/test/db";
 
 import {
@@ -24,6 +25,7 @@ import { EXCEL_UPLOAD_SIZE_ERROR, MAX_EXCEL_UPLOAD_SIZE } from "@/lib/shared/exc
 
 import {
   addNotebookColumn,
+  copySharedNotebook,
   createBlankNotebook,
   createCard as createCardAction,
   importCardsFromExcel,
@@ -36,6 +38,7 @@ import {
   setStarCount,
   toggleNotebookFavorite,
   toggleNotebookPublic,
+  updateNotebookCommunitySharing,
   toggleNotebookStudied,
   toggleStar,
   updateCard,
@@ -106,6 +109,62 @@ describe("createBlankNotebook", () => {
     expect(
       await prisma.notebook.count({ where: { userId: owner.id, title: "無題の単語帳" } }),
     ).toBe(2);
+  });
+});
+
+describe("copySharedNotebook", () => {
+  it("共有単語帳を自分の非共有単語帳として複製し、共有元は変更しない", async () => {
+    const source = await createNotebook(owner.id, {
+      isCommunityShared: true,
+      language: "french",
+    });
+    await prisma.notebook.update({
+      where: { id: source.id },
+      data: { title: "共有教材", columns: ["見出し語", "意味", "例文"] },
+    });
+    await createCard(source.id, "bonjour");
+
+    loginAs(stranger);
+    const location = await redirectLocation(() => copySharedNotebook(source.id));
+    expect(location).toMatch(/^\/my-notebooks\//);
+    const copyId = location?.split("/").at(-1);
+    if (!copyId) throw new Error("コピー先の単語帳IDがリダイレクト先にありません。");
+
+    const copy = await prisma.notebook.findUniqueOrThrow({
+      where: { id: copyId },
+      include: { cards: true },
+    });
+    expect(copy).toMatchObject({
+      title: "共有教材（コピー）",
+      columns: ["見出し語", "意味", "例文"],
+      language: "french",
+      userId: stranger.id,
+      isPublic: false,
+      isCommunityShared: false,
+      allowCommunityEdits: false,
+      favorite: false,
+      studied: false,
+    });
+    expect(copy.cards).toHaveLength(1);
+    expect(copy.cards[0].data).toEqual({ head: "bonjour", rows: [{ 意味: "bonjourの意味" }] });
+
+    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: source.id } })).toMatchObject({
+      title: "共有教材",
+      userId: owner.id,
+      isCommunityShared: true,
+    });
+
+    const repeatedLocation = await redirectLocation(() => copySharedNotebook(source.id));
+    const repeatedCopyId = repeatedLocation?.split("/").at(-1);
+    if (!repeatedCopyId) throw new Error("2冊目のコピー先IDがリダイレクト先にありません。");
+    expect((await prisma.notebook.findUniqueOrThrow({ where: { id: repeatedCopyId } })).title).toBe(
+      "共有教材（コピー） 1",
+    );
+  });
+
+  it("非公開の単語帳はコピーできない", async () => {
+    loginAs(stranger);
+    await expect(copySharedNotebook(notebook.id)).rejects.toMatchObject({ status: 404 });
   });
 });
 
@@ -472,6 +531,94 @@ describe("toggleNotebookPublic", () => {
       loginAs(user);
       await expect(toggleNotebookPublic(notebook.id)).rejects.toThrow();
     }
+  });
+});
+
+describe("updateNotebookCommunitySharing", () => {
+  it("作成者が全体共有と編集許可を設定でき、共有停止時は編集許可も無効にする", async () => {
+    loginAs(owner);
+    await expect(
+      updateNotebookCommunitySharing(
+        notebook.id,
+        form({ isCommunityShared: "true", allowCommunityEdits: "true" }),
+      ),
+    ).resolves.toEqual({});
+    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).toMatchObject({
+      isCommunityShared: true,
+      allowCommunityEdits: true,
+    });
+
+    const sharedAt = (await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } }))
+      .communitySharedAt;
+    expect(sharedAt).toBeInstanceOf(Date);
+
+    await updateNotebookCommunitySharing(
+      notebook.id,
+      form({ isCommunityShared: "true", allowCommunityEdits: "false" }),
+    );
+    expect(
+      (await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).communitySharedAt,
+    ).toEqual(sharedAt);
+
+    await updateNotebookCommunitySharing(
+      notebook.id,
+      form({ isCommunityShared: "false", allowCommunityEdits: "false" }),
+    );
+    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).toMatchObject({
+      isCommunityShared: false,
+      allowCommunityEdits: false,
+      communitySharedAt: null,
+    });
+  });
+
+  it("不正な組み合わせは保存せず、作成者以外は設定を変更できない", async () => {
+    loginAs(owner);
+    await expect(
+      updateNotebookCommunitySharing(
+        notebook.id,
+        form({ isCommunityShared: "false", allowCommunityEdits: "true" }),
+      ),
+    ).resolves.toMatchObject({ error: expect.any(String) });
+    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).toMatchObject({
+      isCommunityShared: false,
+      allowCommunityEdits: false,
+    });
+
+    for (const user of [editor, stranger]) {
+      loginAs(user);
+      await expect(
+        updateNotebookCommunitySharing(
+          notebook.id,
+          form({ isCommunityShared: "true", allowCommunityEdits: "false" }),
+        ),
+      ).rejects.toThrow();
+    }
+  });
+});
+
+describe("owner notebook favorite migration", () => {
+  it("作成者自身の全体共有のお気に入りをMy単語帳のお気に入り状態へ引き継ぐ", async () => {
+    const sharedNotebook = await createNotebook(owner.id, { isCommunityShared: true });
+    await prisma.communityNotebookFavorite.createMany({
+      data: [
+        { notebookId: sharedNotebook.id, userId: owner.id },
+        { notebookId: sharedNotebook.id, userId: editor.id },
+      ],
+    });
+
+    await runMigration("20261213110000_backfill_owner_notebook_favorites");
+
+    expect(
+      await prisma.notebook.findUniqueOrThrow({ where: { id: sharedNotebook.id } }),
+    ).toMatchObject({ favorite: true });
+    const favorites = await prisma.communityNotebookFavorite.findMany({
+      where: { notebookId: sharedNotebook.id },
+      select: { userId: true },
+    });
+    expect(favorites).toHaveLength(2);
+    expect(favorites).toEqual(
+      expect.arrayContaining([{ userId: owner.id }, { userId: editor.id }]),
+    );
   });
 });
 

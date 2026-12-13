@@ -13,36 +13,44 @@ datasource db {
 // My単語帳 1冊分（Excelから取り込んだ、または手動作成した単語帳）
 
 model Notebook {
-  id           String           @id @default(cuid())
-  title        String
+  id                  String                      @id @default(cuid())
+  title               String
   // Excelの1行目（ヘッダー）に対応する列名を、出現順のまま保存する
-  columns      Json
+  columns             Json
   // trueの間、/share/[id] からログイン無しで閲覧できる
-  isPublic     Boolean          @default(false)
+  isPublic            Boolean                     @default(false)
+  // ログインユーザー向けの全体共有一覧に掲載する
+  isCommunityShared   Boolean                     @default(false)
+  // 全体共有を有効にした時刻。共有一覧の新着順に使う
+  communitySharedAt   DateTime?
+  // 全体共有中に、ログインユーザーが元の単語帳を編集できる
+  allowCommunityEdits Boolean                     @default(false)
   // 作成者がお気に入りにしているか。My単語帳の一覧で、お気に入りを一番上にまとめて並べる
-  favorite     Boolean          @default(false)
+  favorite            Boolean                     @default(false)
   // My単語帳の一覧での並び順（小さいほど上）。長押しで並べ替えると振り直す。
   // 同じ値どうし（並べ替える前の単語帳）は作成日の新しい順に並べる
-  listPosition Int              @default(0)
+  listPosition        Int                         @default(0)
   // 作成者が「学習済み」にしたか。My単語帳の一覧で、学習済みは一番下にまとめてグレーで並べる
-  studied      Boolean          @default(false)
+  studied             Boolean                     @default(false)
   // 単語の入力補助に使う言語（"french" / "german" / "spanish" / "chinese"）。null は指定なし（補助を出さない）
-  language     String?
-  userId       String
-  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  cards        Card[]
-  shares       NotebookShare[]
-  invites      NotebookInvite[]
-  views        NotebookView[]
+  language            String?
+  userId              String
+  user                User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt           DateTime                    @default(now())
+  updatedAt           DateTime                    @updatedAt
+  cards               Card[]
+  shares              NotebookShare[]
+  communityFavorites  CommunityNotebookFavorite[]
+  invites             NotebookInvite[]
+  views               NotebookView[]
 
   @@index([userId])
+  @@index([isCommunityShared, communitySharedAt])
   @@map("notebooks")
 }
 
 // 単語帳の共同編集者（招待リンク経由で参加したユーザー）。カード・列の追加/編集/削除が可能。
-// 閲覧のみの共有は別途 Notebook.isPublic の公開リンク（ログイン不要）が担うため、
+// 閲覧のみの共有はNotebookの公開リンクまたは全体共有が担うため、
 // ここでの共同編集者は常に編集可能（権限の区別を持たない）
 model NotebookShare {
   id         String   @id @default(cuid())
@@ -55,6 +63,21 @@ model NotebookShare {
   @@unique([notebookId, userId])
   @@index([userId])
   @@map("notebook_shares")
+}
+
+// 全体共有された単語帳に対する、ユーザーごとのお気に入り。
+// 作成者自身の favorite は Notebook.favorite と同期し、人気順の集計にも含める
+model CommunityNotebookFavorite {
+  id         String   @id @default(cuid())
+  notebookId String
+  notebook   Notebook @relation(fields: [notebookId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([notebookId, userId])
+  @@index([userId, createdAt])
+  @@map("community_notebook_favorites")
 }
 
 // 単語帳作成者が発行する、編集可能な共同編集者への招待リンク。トークンを知っていてログイン済みなら
@@ -110,27 +133,28 @@ model CardProgress {
 }
 
 model User {
-  id                     String                  @id
-  name                   String
-  email                  String
-  emailVerified          Boolean                 @default(false)
-  image                  String?
-  createdAt              DateTime                @default(now())
-  updatedAt              DateTime                @updatedAt
-  sessions               Session[]
-  accounts               Account[]
-  notebooks              Notebook[]
-  notebookShares         NotebookShare[]
-  cardProgress           CardProgress[]
-  sectionProgress        SectionProgress[]
-  notebookViews          NotebookView[]
-  sectionViews           SectionView[]
-  essaySubmissions       EssaySubmission[]
-  translationSubmissions TranslationSubmission[]
-  studyEvents            StudyEvent[]
-  studyDailyStats        StudyDailyStat[]
-  studyTimeLogs          StudyTimeLog[]
-  studyStreak            StudyStreak?
+  id                         String                      @id
+  name                       String
+  email                      String
+  emailVerified              Boolean                     @default(false)
+  image                      String?
+  createdAt                  DateTime                    @default(now())
+  updatedAt                  DateTime                    @updatedAt
+  sessions                   Session[]
+  accounts                   Account[]
+  notebooks                  Notebook[]
+  notebookShares             NotebookShare[]
+  communityNotebookFavorites CommunityNotebookFavorite[]
+  cardProgress               CardProgress[]
+  sectionProgress            SectionProgress[]
+  notebookViews              NotebookView[]
+  sectionViews               SectionView[]
+  essaySubmissions           EssaySubmission[]
+  translationSubmissions     TranslationSubmission[]
+  studyEvents                StudyEvent[]
+  studyDailyStats            StudyDailyStat[]
+  studyTimeLogs              StudyTimeLog[]
+  studyStreak                StudyStreak?
 
   @@unique([email])
   @@map("users")
@@ -149,22 +173,22 @@ model SectionProgress {
   sectionSlug String
 
   // クイズ形式のセクション（例: 動詞活用ドリル）でのみ増える。読み物セクションでは常に0のまま
-  attemptCount   Int       @default(0)
-  correctCount   Int       @default(0)
+  attemptCount      Int       @default(0)
+  correctCount      Int       @default(0)
   // 演習を完了したか
-  practiceCompleted Boolean @default(false)
+  practiceCompleted Boolean   @default(false)
   // Leitner式の箱番号（0〜6）。「正解」または「復習済みにする」操作のたび+1、誤答で0に戻る
-  box            Int       @default(0)
+  box               Int       @default(0)
   // クイズでの誤答による自動タグ。読み物セクションでは（誤答が存在しないため）常にfalseのまま
-  autoTagged     Boolean   @default(false)
+  autoTagged        Boolean   @default(false)
   // ユーザーが手動で付けたタグ。読み物セクションはこちらのみで苦手管理する
-  manuallyTagged Boolean   @default(false)
+  manuallyTagged    Boolean   @default(false)
   // 復習が必要かどうか（autoTagged・manuallyTaggedのいずれかがtrueならtrue）。一覧表示・絞り込みに使う
-  needsReview    Boolean   @default(false)
-  nextReviewAt   DateTime  @default(now())
-  lastReviewedAt DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  needsReview       Boolean   @default(false)
+  nextReviewAt      DateTime  @default(now())
+  lastReviewedAt    DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@unique([userId, language, sectionSlug])
   @@index([userId, language, needsReview])

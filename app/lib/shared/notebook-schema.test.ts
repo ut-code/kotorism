@@ -4,6 +4,7 @@ import {
   CARD_HEAD_MAX_LENGTH,
   CARD_VALUE_MAX_LENGTH,
   COLUMN_NAME_MAX_LENGTH,
+  COMMUNITY_NOTEBOOK_SEARCH_MAX_LENGTH,
   MAX_STAR_COUNT,
   NOTEBOOK_TITLE_MAX_LENGTH,
   parseCardHead,
@@ -14,6 +15,9 @@ import {
   parseNotebookLanguage,
   parseNotebookTitle,
   parseNewNotebookTitle,
+  parseCommunitySharingSettings,
+  parseCommunityNotebookFavorite,
+  parseCommunityNotebookFilters,
   DEFAULT_NOTEBOOK_TITLE,
   parseStarCount,
 } from "./notebook-schema";
@@ -119,5 +123,89 @@ describe("parseNotebookLanguage", () => {
     for (const input of ["english", null, 1]) {
       expect(parseNotebookLanguage(input).success).toBe(false);
     }
+  });
+});
+
+describe("parseCommunitySharingSettings", () => {
+  it("全体共有と編集許可の設定を boolean に変換する", () => {
+    expect(
+      parseCommunitySharingSettings({
+        isCommunityShared: "true",
+        allowCommunityEdits: "true",
+      }),
+    ).toEqual({
+      success: true,
+      data: { isCommunityShared: true, allowCommunityEdits: true },
+    });
+  });
+
+  describe("parseCommunityNotebookFilters", () => {
+    it("検索語・言語・並び順を読み取る", () => {
+      expect(
+        parseCommunityNotebookFilters({
+          search: "  動詞  ",
+          language: "french",
+        }),
+      ).toEqual({
+        success: true,
+        data: { search: "動詞", language: "french", sortBy: "newest" },
+      });
+      expect(parseCommunityNotebookFilters({})).toEqual({
+        success: true,
+        data: { search: "", language: "", sortBy: "newest" },
+      });
+      expect(parseCommunityNotebookFilters({ sortBy: "popular" }).success).toBe(true);
+    });
+
+    it("不明な言語・並び順・長すぎる検索語を拒否する", () => {
+      expect(parseCommunityNotebookFilters({ language: "english" }).success).toBe(false);
+      expect(parseCommunityNotebookFilters({ sortBy: "oldest" }).success).toBe(false);
+      expect(
+        parseCommunityNotebookFilters({
+          search: "a".repeat(COMMUNITY_NOTEBOOK_SEARCH_MAX_LENGTH + 1),
+        }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe("parseCommunityNotebookFavorite", () => {
+    it("単語帳IDとお気に入り状態を検証する", () => {
+      expect(
+        parseCommunityNotebookFavorite({ notebookId: "notebook_1", isFavorite: "true" }),
+      ).toEqual({
+        success: true,
+        data: { notebookId: "notebook_1", isFavorite: true },
+      });
+      expect(parseCommunityNotebookFavorite({ notebookId: "", isFavorite: "true" }).success).toBe(
+        false,
+      );
+      expect(
+        parseCommunityNotebookFavorite({ notebookId: "notebook_1", isFavorite: "yes" }).success,
+      ).toBe(false);
+    });
+  });
+
+  it("全体共有を停止するときは編集許可も無効にし、不正な値を拒否する", () => {
+    expect(
+      parseCommunitySharingSettings({
+        isCommunityShared: "false",
+        allowCommunityEdits: "false",
+      }),
+    ).toEqual({
+      success: true,
+      data: { isCommunityShared: false, allowCommunityEdits: false },
+    });
+    expect(
+      parseCommunitySharingSettings({
+        isCommunityShared: "false",
+        allowCommunityEdits: "true",
+      }).success,
+    ).toBe(false);
+    expect(
+      parseCommunitySharingSettings({
+        isCommunityShared: "yes",
+        allowCommunityEdits: "false",
+      }).success,
+    ).toBe(false);
   });
 });
