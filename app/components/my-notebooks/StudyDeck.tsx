@@ -3,10 +3,7 @@ import { useFetcher } from "react-router";
 import Link from "@/components/Link";
 
 import EyeIcon from "@/components/EyeIcon";
-import StarCountEditor from "@/components/StarCountEditor";
-import { useStarColors } from "@/hooks/useStarColors";
 import { useStudyTimer } from "@/hooks/useStudyTimer";
-import { starColorFor } from "@/lib/shared/star-colors";
 import type { CardData } from "@/lib/shared/card-data";
 import { deckProgressKey, restoreStudyProgress, studyUnitKey } from "@/lib/shared/deck-progress";
 import { useSessionProgress } from "@/hooks/useSessionProgress";
@@ -163,26 +160,23 @@ export default function StudyDeck({
   const starFetcher = useFetcher();
   const viewFetcher = useFetcher();
   const [starOverrides, setStarOverrides] = useState<
-    Record<string, { baseStarred: boolean; starred: boolean; starCount: number }>
+    Record<string, { baseStarred: boolean; starred: boolean }>
   >({});
   const override = starOverrides[currentCard.id];
-  const displayedStar =
+  const isStarred =
     override && override.baseStarred === currentCard.starred
-      ? override
-      : { starred: currentCard.starred, starCount: currentCard.starCount };
+      ? override.starred
+      : currentCard.starred;
 
   function handleToggleStar() {
-    const next = displayedStar.starred
-      ? { starred: false, starCount: displayedStar.starCount }
-      : { starred: true, starCount: displayedStar.starCount + 1 };
     setStarOverrides((prev) => ({
       ...prev,
-      [currentCard.id]: { baseStarred: currentCard.starred, ...next },
+      [currentCard.id]: {
+        baseStarred: currentCard.starred,
+        starred: !isStarred,
+      },
     }));
   }
-
-  const { colors: starColors } = useStarColors();
-  const starColor = starColorFor(displayedStar.starCount, starColors);
 
   const countedIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -399,9 +393,9 @@ export default function StudyDeck({
             </button>
           )}
 
-          {/* 右上の★・回数・閲覧数バッジ */}
+          {/* 右上の★・閲覧数バッジ */}
           <div
-            className={`absolute right-3 flex items-center gap-1 sm:right-5 sm:gap-1.5 ${
+            className={`absolute right-3 flex items-center gap-1.5 sm:right-5 sm:gap-2 ${
               activeColumns.length >= 3
                 ? "top-10"
                 : activeColumns.length === 2
@@ -414,23 +408,16 @@ export default function StudyDeck({
               <input type="hidden" name="cardId" value={currentCard.id} />
               <button
                 type="submit"
-                aria-label={displayedStar.starred ? "★を外す" : "★をつける"}
-                style={starColor ? { color: starColor } : undefined}
+                aria-label={isStarred ? "★を外す" : "★をつける"}
                 className={
-                  starColor
-                    ? "text-2xl transition-opacity hover:opacity-75"
+                  isStarred
+                    ? "text-2xl text-coral-500 dark:text-coral-400 transition-opacity hover:opacity-75"
                     : "text-2xl text-zinc-300 transition-colors hover:text-zinc-400 dark:text-zinc-700 dark:hover:text-zinc-500"
                 }
               >
-                {displayedStar.starred ? "★" : "☆"}
+                {isStarred ? "★" : "☆"}
               </button>
             </starFetcher.Form>
-            <StarCountEditor
-              cardId={currentCard.id}
-              notebookId={notebookId}
-              starCount={displayedStar.starCount}
-              color={starColor}
-            />
             <span
               aria-label="暗記モードで表示した回数"
               className="inline-flex items-center gap-0.5 text-sm text-zinc-500 dark:text-zinc-600"

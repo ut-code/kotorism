@@ -200,7 +200,7 @@ const MultiElementCard: React.FC<MultiElementCardProps> = ({
         {/* 左側ホバー時の回転ガイド */}
         <div className="pointer-events-none absolute inset-y-0 left-0 flex w-1/2 items-end justify-start pb-2 pl-2 opacity-0 transition-opacity group-hover:opacity-100">
           <span className="flex h-6 max-w-full items-center gap-1 rounded-full bg-black/10 px-2 text-xs font-bold whitespace-nowrap text-black backdrop-blur-sm dark:bg-white/10 dark:text-white">
-            <span className="shrink-0">↺</span>
+            <span className="shrink-0">←</span>
             <span className="truncate">{prevLabel}</span>
           </span>
         </div>
@@ -209,7 +209,7 @@ const MultiElementCard: React.FC<MultiElementCardProps> = ({
         <div className="pointer-events-none absolute inset-y-0 right-0 flex w-1/2 items-end justify-end pr-2 pb-2 opacity-0 transition-opacity group-hover:opacity-100">
           <span className="flex h-6 max-w-full items-center gap-1 rounded-full bg-black/10 px-2 text-xs font-bold whitespace-nowrap text-black backdrop-blur-sm dark:bg-white/10 dark:text-white">
             <span className="truncate">{nextLabel}</span>
-            <span className="shrink-0">↻</span>
+            <span className="shrink-0">→</span>
           </span>
         </div>
       </div>
@@ -223,7 +223,7 @@ const MultiElementCard: React.FC<MultiElementCardProps> = ({
             aria-label={`前の面（${prevLabel}）へ回す`}
             className="flex max-w-[9rem] items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 whitespace-nowrap transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"
           >
-            <span aria-hidden="true">↺</span>
+            <span aria-hidden="true">←</span>
             <span className="truncate">{prevLabel}</span>
           </button>
           <span className="whitespace-nowrap">面を回す</span>
@@ -234,7 +234,7 @@ const MultiElementCard: React.FC<MultiElementCardProps> = ({
             className="flex max-w-[9rem] items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 whitespace-nowrap transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"
           >
             <span className="truncate">{nextLabel}</span>
-            <span aria-hidden="true">↻</span>
+            <span aria-hidden="true">→</span>
           </button>
         </div>
       )}
