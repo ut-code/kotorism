@@ -4,8 +4,6 @@ import { useSubmit } from "react-router";
 import EyeIcon from "@/components/EyeIcon";
 import type { LongPressDragHandlers } from "@/hooks/useLongPressDrag";
 import StarIcon from "@/components/StarIcon";
-import StarCountEditor from "@/components/StarCountEditor";
-import { useStarColors } from "@/hooks/useStarColors";
 import { bulkCardFieldName } from "@/lib/shared/bulk-edit";
 import {
   expandMergedValues,
@@ -16,8 +14,6 @@ import {
   type MergedUp,
 } from "@/lib/shared/card-groups";
 import { CARD_HEAD_MAX_LENGTH, CARD_VALUE_MAX_LENGTH } from "@/lib/shared/notebook-schema";
-import { starColorFor } from "@/lib/shared/star-colors";
-import { displayedStarCount } from "@/lib/shared/star-progress";
 import type { CardData } from "@/lib/shared/card-data";
 import DraggableTr from "./DraggableTr";
 import { useAssistField } from "./InputAssist";
@@ -66,27 +62,24 @@ export default function CardRow({
   // 見出し語の列と、それを除いた列。表示順そのまま
   const [headColumn, ...bodyColumns] = columns;
 
-  // ★は押すたびに回数を+1して次の色へ進める（addStar）。サーバーの往復を待たずに次の色を見せるため、
-  // 押した後の回数（starTarget）を保存が追いつくまで表示する（displayedStarCount）。
-  // 素早く何回か押しても1回ずつ確実に保存されるよう、押すたびに別の fetcherKey で送る（同じ fetcher だと前の送信が取り消される）
+  // ★は一回分のみ記録する
   const submit = useSubmit();
-  const [starTarget, setStarTarget] = useState<number | null>(null);
-  // 保存が追いついたら（または回数を修正・リセットして保存済みの回数が変わったら）押した後の回数は使わない
-  if (starTarget !== null && card.starCount >= starTarget) {
-    setStarTarget(null);
+  const [starOverride, setStarOverride] = useState<boolean | null>(null);
+  if (starOverride !== null && card.starred === starOverride) {
+    setStarOverride(null);
   }
-  const displayedCount = displayedStarCount(card.starCount, starTarget);
-  const displayedStarred = card.starred || starTarget !== null;
-  function handleAddStar() {
-    const next = displayedCount + 1;
-    setStarTarget(next);
+  const displayedStarred = starOverride ?? card.starred;
+
+  function handleToggleStar() {
+    const next = !displayedStarred;
+    setStarOverride(next);
     void submit(
-      { intent: "addStar", cardId: card.id },
+      { intent: "toggleStar", cardId: card.id },
       {
         method: "post",
         action: actionUrl,
         navigate: false,
-        fetcherKey: `addStar:${card.id}:${next}`,
+        fetcherKey: `toggleStar:${card.id}`,
       },
     );
   }
@@ -101,38 +94,24 @@ export default function CardRow({
   } | null>(null);
   if (!bulkEditFormId && editState !== null) setEditState(null);
 
-  // ★を付けた回数に応じた色。0回（未使用）ならundefinedになりニュートラル表示にする
-  const { colors: starColors } = useStarColors();
-  const starColor = starColorFor(displayedCount, starColors);
-
   // 見出し語1件につき、rows（組）の件数ぶん<tr>を並べる。見出し語（下に★）・操作のセルは全組にまたがらせる
   const rowCount = card.data.rows.length;
 
-  // 見出し語の下に置く★と、暗記モードで見た回数。★は押すたびに回数を+1し、次の色の★を即座に見せる（handleAddStar）。
-  // ★を外すときは、隣の回数（StarCountEditor）から0にリセットする
+  // 見出し語の下に置く★（あり/なしの切り替え）と、暗記モードで見た回数
   const starControls = (
     <span className="mt-1.5 flex items-center gap-3 whitespace-nowrap">
-      <span className="inline-flex items-center gap-0.5" title="★の数（押すたびに増える）">
-        <button
-          type="button"
-          onClick={handleAddStar}
-          aria-label={displayedStarred ? "★の回数を増やす" : "★をつける"}
-          style={starColor ? { color: starColor } : undefined}
-          className={
-            starColor
-              ? "flex transition-opacity hover:opacity-75"
-              : "flex text-zinc-500 transition-colors hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-400"
-          }
-        >
-          <StarIcon filled={displayedStarred} className="h-4 w-4" />
-        </button>
-        <StarCountEditor
-          cardId={card.id}
-          notebookId={notebookId}
-          starCount={displayedCount}
-          color={starColor}
-        />
-      </span>
+      <button
+        type="button"
+        onClick={handleToggleStar}
+        aria-label={displayedStarred ? "★を外す" : "★をつける"}
+        className={
+          displayedStarred
+            ? "flex text-coral-500 transition-opacity hover:opacity-75 dark:text-coral-400"
+            : "flex text-zinc-400 transition-colors hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-400"
+        }
+      >
+        <StarIcon filled={displayedStarred} className="h-4 w-4" />
+      </button>
       {/* 目アイコンは暗記モード（/study, /review）でこのカードが表示された累計回数。
           ★のアイコン（StarIcon）と同じ大きさで中心をそろえる */}
       <span

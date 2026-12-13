@@ -4,7 +4,6 @@ import Link from "@/components/Link";
 import { prisma } from "@/lib/server/prisma.server";
 import NewNotebookButton from "@/components/my-notebooks/NewNotebookButton";
 import { requireUser } from "@/lib/server/session.server";
-import StarColorSettings from "@/components/StarColorSettings";
 import NotebookGuideButton from "@/components/my-notebooks/NotebookGuideButton";
 import type { Route } from "./+types/route";
 
@@ -83,7 +82,6 @@ export default function MyNotebooksPage({ loaderData }: Route.ComponentProps) {
         </p>
         <div className="mt-5 flex justify-center gap-3">
           <NotebookGuideButton />
-          <StarColorSettings />
         </div>
       </div>
 

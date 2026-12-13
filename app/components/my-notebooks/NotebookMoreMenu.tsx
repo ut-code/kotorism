@@ -38,9 +38,14 @@ export default function NotebookMoreMenu({ children }: { children: React.ReactNo
       {open && (
         <div
           role="menu"
-          // 項目（ボタン・フォームの送信）を押したら閉じる。確認ダイアログは項目側で出す
+          // 通常のボタンは押した瞬間に閉じる。submitボタンはフォームの onSubmit（確認ダイアログ・送信）を
+          // 妨げないよう、フォーム送信が発火したタイミングで閉じる
           onClick={(event) => {
-            if ((event.target as HTMLElement).closest("button")) setOpen(false);
+            const button = (event.target as HTMLElement).closest("button");
+            if (button && button.type !== "submit") setOpen(false);
+          }}
+          onSubmit={(event) => {
+            if (!event.defaultPrevented) setOpen(false);
           }}
           className="absolute right-0 z-30 mt-2 w-64 overflow-hidden rounded-xl border border-black/[.08] bg-white py-1 shadow-lg dark:border-white/[.145] dark:bg-zinc-900"
         >

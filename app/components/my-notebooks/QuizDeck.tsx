@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 
 import { AUDIO_OPTIONS, SpeakButton } from "@/components/practice/PracticeControls";
-import { useStarColors } from "@/hooks/useStarColors";
 import { useSessionProgress } from "@/hooks/useSessionProgress";
 import { useStudyTimer } from "@/hooks/useStudyTimer";
 import {
@@ -25,7 +24,6 @@ import {
   type QuizTarget,
 } from "@/lib/shared/notebook-quiz";
 import { speak } from "@/lib/shared/speech";
-import { starColorFor } from "@/lib/shared/star-colors";
 
 type QuizCard = {
   id: string;
@@ -93,12 +91,11 @@ export default function QuizDeck({
       ]),
     ),
   );
-  const { colors: starColors } = useStarColors();
 
   // 誤ってリロードしても、解いている途中（と結果画面）から再開できるように sessionStorage に保存する。
   // 設定画面では保存を消す（次に開いたときは設定から始める）
   const progress: QuizProgress | null =
-    phase === "settings"
+    phase === "settings" || phase === "result"
       ? null
       : {
           phase,
@@ -421,7 +418,6 @@ export default function QuizDeck({
   };
 
   const star = stars[question.cardId] ?? { starred: false, starCount: 0 };
-  const starColor = starColorFor(star.starCount, starColors);
   const toggleStar = () => {
     setStars((prev) => ({ ...prev, [question.cardId]: toggleQuizStar(star) }));
     starFetcher.submit(
@@ -509,18 +505,16 @@ export default function QuizDeck({
             <SpeakButton speaking={speaking} onClick={() => speakHead(question.head)} />
           )}
           <div className="flex items-center gap-3">
-            {/* 覚えにくい単語に★をつけておき、あとで★つきの単語だけを出題できるようにする。
-                色は暗記学習モードの★と同じく、★をつけた回数で変える */}
+            {/* 覚えにくい単語に★をつけておき、あとで★つきの単語だけを出題できるようにする */}
             {!readOnly && (
               <button
                 type="button"
                 onClick={toggleStar}
                 aria-label={star.starred ? "★を外す" : "★をつける"}
                 aria-pressed={star.starred}
-                style={starColor ? { color: starColor } : undefined}
                 className={`flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 text-2xl transition-colors dark:border-zinc-700 ${
-                  starColor
-                    ? "hover:opacity-75"
+                  star.starred
+                    ? "text-coral-500 hover:opacity-75 dark:text-coral-400"
                     : "text-zinc-300 hover:text-zinc-400 dark:text-zinc-600 dark:hover:text-zinc-500"
                 }`}
               >
