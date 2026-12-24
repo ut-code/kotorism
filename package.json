@@ -2,6 +2,7 @@
   "name": "vocabook",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "react-router dev",
@@ -58,6 +59,5 @@
     },
     "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
     "vitest": "5.0.5"
-  },
-  "license": "AGPL-3.0-only"
+  }
 }
