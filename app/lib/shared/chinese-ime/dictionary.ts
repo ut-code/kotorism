@@ -19,20 +19,15 @@ export const CHINESE_IME_DICTIONARY = {
  */
 export function getCharCandidates(syllable: string): Array<{ text: string; weight: number }> {
   const normalized = normalizeSyllable(syllable);
-  const entries = CHAR_DICT[normalized];
-  if (!entries) return [];
-  return [...entries].sort((a, b) => b.weight - a.weight);
+  // 辞書はよく使う順に並べてある（dictionary.test.ts で確かめている）
+  return CHAR_DICT[normalized] ?? [];
 }
 
 /**
  * 複数音節に対する単語候補を取得する。
  */
 export function getWordCandidates(syllables: string[]): Array<{ text: string; weight: number }> {
-  if (syllables.length === 0) return [];
-  const normalizedKey = syllables.map(normalizeSyllable).join("'");
-  const entries = WORD_DICT[normalizedKey];
-  if (!entries) return [];
-  return [...entries].sort((a, b) => b.weight - a.weight);
+  return WORD_DICT[syllables.map(normalizeSyllable).join("'")] ?? [];
 }
 
 interface DpNode {
