@@ -162,3 +162,10 @@ describe("formsFor (ドイツ語)", () => {
     );
   });
 });
+
+describe("規則動詞の語幹", () => {
+  it("原形の末尾の -en だけを取り除く（entdecken → entdecke）", () => {
+    const entdecken: RegularVerb = { ...lernen, id: "entdecken", infinitive: "entdecken" };
+    expect(buildConjugation(entdecken).indikativ.präsens[0]).toBe("entdecke");
+  });
+});
