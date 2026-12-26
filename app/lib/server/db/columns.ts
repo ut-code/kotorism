@@ -1,4 +1,3 @@
-import { createId } from "@paralleldrive/cuid2";
 import { customType, integer, text } from "drizzle-orm/sqlite-core";
 
 // Prisma stored DateTime as ISO-8601 text with an explicit offset ("2026-10-06T13:15:12.870+00:00").
@@ -12,7 +11,7 @@ const isoDate = customType<{ data: Date; driverData: string }>({
 export const id = () =>
   text()
     .primaryKey()
-    .$defaultFn(() => createId());
+    .$defaultFn(() => crypto.randomUUID());
 
 export const bool = () => integer({ mode: "boolean" });
 

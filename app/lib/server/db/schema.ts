@@ -1,4 +1,3 @@
-import { createId } from "@paralleldrive/cuid2";
 import { relations } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -93,7 +92,7 @@ export const notebookInvites = sqliteTable(
     id: id(),
     token: text()
       .notNull()
-      .$defaultFn(() => createId()),
+      .$defaultFn(() => crypto.randomUUID()),
     notebookId: notebookRef(),
     createdAt: createdAt(),
   },
