@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/react-router";
 import { createReadableStreamFromReadable } from "@react-router/node";
 import { renderToPipeableStream } from "react-dom/server";
-import { ServerRouter, type HandleErrorFunction } from "react-router";
+import { isRouteErrorResponse, ServerRouter, type HandleErrorFunction } from "react-router";
 
 import { SENTRY_DSN } from "@/lib/shared/sentry";
 
@@ -27,6 +27,9 @@ export default function handleRequest(
   return sentryHandleRequest(...args);
 }
 
-export const handleError: HandleErrorFunction = Sentry.createSentryHandleError({
-  logErrors: true,
-});
+const sentryHandleError = Sentry.createSentryHandleError({ logErrors: true });
+
+export const handleError: HandleErrorFunction = (error, args) => {
+  if (isRouteErrorResponse(error) && error.status === 404) return;
+  return sentryHandleError(error, args);
+};
