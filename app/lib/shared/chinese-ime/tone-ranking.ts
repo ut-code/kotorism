@@ -1,21 +1,17 @@
 import type { CandidateItem } from "./dictionary";
 import { CHAR_READINGS } from "./dict/readings";
 
-// 声調なしの音節の表記を揃える（読みの表は ü を v で書く）
-const toBase = (syllable: string) => syllable.replace(/ü/g, "v");
-
 /**
  * 漢字1字を、指定した音節で読むときの声調（0 = 軽声）。多音字はその音節の読みをすべて、
  * よく使う読みから順に返す（吗 → ma, má, mǎ）。読みが分からなければ空配列。
  */
 export function charTones(char: string, syllable: string): number[] {
   // 読みの表は辞書の字の分だけ前もって作ってある（pinyin パッケージはブラウザで動かず、大きいので読み込まない）
+  // 読みは ü を v で書いた音節と声調の数字（軽声は数字なし）。音節も辞書と同じく ü を v で書く
   const readings = CHAR_READINGS[char]?.split(" ") ?? [];
-  const base = toBase(syllable);
   return readings.flatMap((reading) => {
-    const match = /^([a-zü]+)([1-4]?)$/.exec(reading);
-    if (!match || toBase(match[1]) !== base) return [];
-    return [match[2] ? Number(match[2]) : 0];
+    const [, readingSyllable, tone] = /^([a-z]+)([1-4]?)$/.exec(reading)!;
+    return readingSyllable === syllable ? [Number(tone)] : [];
   });
 }
 
