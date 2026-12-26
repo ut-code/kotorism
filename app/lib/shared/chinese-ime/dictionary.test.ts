@@ -194,3 +194,15 @@ describe("音節ごとにアポストロフィで区切った文", () => {
     expect(convertSentence(input)).toBe(expected);
   });
 });
+
+describe("候補の重なりと、辞書に無い読み", () => {
+  it("文の候補と同じ1字は、1字の候補に重ねて出さない", () => {
+    const texts = lookupCandidates(["hao"], "hao").map((c) => c.text);
+    expect(texts.filter((text) => text === "好")).toHaveLength(1);
+  });
+
+  it("辞書に無い読みには候補が無い", () => {
+    expect(getCharCandidates("xyz")).toEqual([]);
+    expect(getWordCandidates(["xyz", "abc"])).toEqual([]);
+  });
+});
