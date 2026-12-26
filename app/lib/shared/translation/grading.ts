@@ -49,7 +49,8 @@ ${input.content}
 }`;
 }
 
-function extractJsonObject(text: string): unknown {
+// Parsing the text from the first "{" to the last "}" either throws or yields an object
+function extractJsonObject(text: string): Record<string, unknown> {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start === -1 || end === -1 || end < start) {
@@ -71,12 +72,7 @@ function readComment(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function toFeedback(raw: unknown, scoreMax: number): TranslationFeedback {
-  if (typeof raw !== "object" || raw === null) {
-    throw new TranslationGradingError("AIの応答の形式が想定と異なります。");
-  }
-  const record = raw as Record<string, unknown>;
-
+function toFeedback(record: Record<string, unknown>, scoreMax: number): TranslationFeedback {
   return {
     max: scoreMax,
     score: clampScore(record.score, scoreMax),
