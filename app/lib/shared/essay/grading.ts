@@ -58,7 +58,8 @@ ${criteriaLines}
 }`;
 }
 
-function extractJsonObject(text: string): unknown {
+// Parsing the text from the first "{" to the last "}" either throws or yields an object
+function extractJsonObject(text: string): Record<string, unknown> {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start === -1 || end === -1 || end < start) {
@@ -80,12 +81,7 @@ function readComment(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function toFeedback(raw: unknown, criteriaMax: EssayCriteriaMax): EssayFeedback {
-  if (typeof raw !== "object" || raw === null) {
-    throw new EssayGradingError("AIの応答の形式が想定と異なります。");
-  }
-  const record = raw as Record<string, unknown>;
-
+function toFeedback(record: Record<string, unknown>, criteriaMax: EssayCriteriaMax): EssayFeedback {
   const criteria = Object.fromEntries(
     ESSAY_CRITERIA.map(({ key }) => {
       const entry = record[key];
