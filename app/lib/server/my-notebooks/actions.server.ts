@@ -275,7 +275,7 @@ export async function copySharedNotebook(notebookId: string): Promise<never> {
   const user = await requireUser();
   const source = await db.query.notebooks.findFirst({
     where: eq(notebooksTable.id, notebookId),
-    with: { cards: { orderBy: asc(cardsTable.position) } },
+    with: { cards: true },
   });
   if (!source) notFound();
   await requireNotebookShareAccess(source);
