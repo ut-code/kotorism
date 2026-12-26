@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/server/db/index.server";
-import { cards, communityNotebookFavorites, notebooks } from "@/lib/server/db/schema";
+import { cardProgress, cards, communityNotebookFavorites, notebooks } from "@/lib/server/db/schema";
 import { requireUser } from "@/lib/server/session.server";
 import {
   applyMigrations,
@@ -20,8 +20,14 @@ import {
   moveCard,
   moveNotebook,
   moveNotebookColumn,
+  renameNotebook,
+  renameNotebookColumn,
+  resetStar,
+  setStarCount,
   toggleNotebookFavorite,
+  toggleStar,
   updateCards,
+  updateNotebookCommunitySharing,
 } from "./actions.server";
 
 vi.mock("@/lib/server/session.server", () => ({ requireUser: vi.fn() }));
@@ -275,5 +281,118 @@ describe("列と単語の並べ替え・削除の境界", () => {
       "chien",
       "chat",
     ]);
+  });
+});
+
+describe("欠けた入力欄", () => {
+  it("見出し語の欄が無ければ空として扱い、上の単語の組にする", async () => {
+    const chat = await createCard(notebook.id, "chat");
+    expect(await createCardAction(notebook.id, form([["row:0:意味", "ねこ"]]))).toEqual({
+      added: "chat",
+    });
+    expect((await getRow(cards, { id: chat.id })).data).toEqual({
+      head: "chat",
+      rows: [{ 意味: "chatの意味" }, { 意味: "ねこ" }],
+    });
+  });
+
+  it("組の一部の列だけ送られても読み、見出し語の列の値は組に入れない", async () => {
+    await addNotebookColumn(notebook.id, form([["name", "発音"]]));
+    expect(
+      await createCardAction(
+        notebook.id,
+        form([
+          ["head", "chat"],
+          ["row:0:発音", "ʃa"],
+          ["row:0:見出し語", "x"],
+          ["row:1:意味", "猫"],
+        ]),
+      ),
+    ).toEqual({ added: "chat" });
+    expect((await savedCards()).at(-1)?.data).toEqual({
+      head: "chat",
+      rows: [{ 発音: "ʃa" }, { 意味: "猫" }],
+    });
+  });
+
+  it("列名・並べ替えの位置が無ければ断る", async () => {
+    expect(await addNotebookColumn(notebook.id, form([]))).toEqual({
+      error: "列名を入力してください。",
+    });
+    expect(await renameNotebookColumn(notebook.id, 1, form([]))).toEqual({
+      error: "列名を入力してください。",
+    });
+    const badMove = { error: "並べ替えの位置が正しくありません。" };
+    expect(
+      await moveNotebookColumn(
+        notebook.id,
+        form([
+          ["from", "x"],
+          ["insertAt", "1"],
+        ]),
+      ),
+    ).toEqual(badMove);
+    expect(
+      await moveCard(
+        notebook.id,
+        form([
+          ["from", "x"],
+          ["insertAt", "1"],
+        ]),
+      ),
+    ).toEqual(badMove);
+  });
+
+  it("並べ替える単語帳の指定が無ければ断り、名前の付け方が正しくなければ断る", async () => {
+    expect(await moveNotebook(form([]))).toEqual({
+      error: "並べ替える単語帳が見つかりません。ページを再読み込みしてください。",
+    });
+    expect(
+      await renameNotebook(
+        notebook.id,
+        form([
+          ["title", "新しい名前"],
+          ["onDuplicate", "rename"],
+        ]),
+      ),
+    ).toEqual({ error: "名前の付け方が正しくありません。" });
+  });
+});
+
+describe("すでに★の記録がある単語", () => {
+  const progress = (cardId: string) => getRow(cardProgress, { cardId, userId: owner.id });
+
+  it("回数を書き換えると★は付けたまま回数だけ変え、リセットすると未使用に戻す", async () => {
+    const chat = await createCard(notebook.id, "chat");
+    await toggleStar(chat.id, notebook.id);
+    await setStarCount(chat.id, notebook.id, form([["count", "3"]]));
+    expect(await progress(chat.id)).toMatchObject({ starred: true, starCount: 3 });
+    await resetStar(chat.id, notebook.id);
+    expect(await progress(chat.id)).toMatchObject({ starred: false, starCount: 0 });
+  });
+});
+
+describe("全体共有の設定とお気に入り", () => {
+  const share = (on: boolean) =>
+    updateNotebookCommunitySharing(
+      notebook.id,
+      form([
+        ["isCommunityShared", String(on)],
+        ["allowCommunityEdits", "false"],
+      ]),
+    );
+  const favoriteRows = () => countRows(communityNotebookFavorites, { notebookId: notebook.id });
+
+  it("お気に入りの単語帳を共有すると、みんなの単語帳でもお気に入りにし、やめると外す", async () => {
+    await toggleNotebookFavorite(notebook.id);
+    await share(true);
+    expect(await favoriteRows()).toBe(1);
+    await share(false);
+    expect(await favoriteRows()).toBe(0);
+  });
+
+  it("お気に入りでない単語帳を共有しても、みんなの単語帳のお気に入りにはしない", async () => {
+    await share(true);
+    expect(await favoriteRows()).toBe(0);
   });
 });
