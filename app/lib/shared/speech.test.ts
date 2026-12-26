@@ -73,6 +73,11 @@ describe("createUtterance", () => {
     },
   );
 
+  it("言語は - の前の部分全体で照合する", () => {
+    voices.push({ name: "Finnish Natural", lang: "fi-FI" }, { name: "Thomas", lang: "fr-FR" });
+    expect((createUtterance("a", "fr-FR") as unknown as FakeUtterance).voice?.name).toBe("Thomas");
+  });
+
   it("高品質な音声が無ければ、その言語の最初の音声を使う", () => {
     voices.push({ name: "Google US English", lang: "en-US" }, { name: "Thomas", lang: "fr-FR" });
     expect((createUtterance("a", "fr-FR") as unknown as FakeUtterance).voice?.name).toBe("Thomas");
@@ -120,16 +125,23 @@ describe("speak", () => {
     expect(synth.speak).toHaveBeenCalledTimes(2);
   });
 
-  it("読み上げを始めてすぐ終わった扱いになったら、遅れて読み上げない", async () => {
-    speak("eins", "de-DE");
-    FakeUtterance.last?.onerror?.();
-    await wait(60);
-    expect(synth.speak).not.toHaveBeenCalled();
-  });
+  it.each(["onend", "onerror"] as const)(
+    "読み上げを始める前に %s が来たら、遅れて読み上げない",
+    async (event) => {
+      speak("eins", "de-DE");
+      FakeUtterance.last?.[event]?.();
+      await wait(60);
+      expect(synth.speak).not.toHaveBeenCalled();
+    },
+  );
 
-  it("読み上げに対応していないブラウザでは何もしない", () => {
+  it.each([
+    ["読み上げに対応していないブラウザ", {}],
+    ["サーバー", undefined],
+  ])("%sでは何もしない", (_label, window) => {
     const browser = globals.window;
-    globals.window = {};
+    if (window) globals.window = window;
+    else delete globals.window;
     try {
       expect(speak("Hallo", "de-DE")).toBe(false);
       expect((createUtterance("a", "de-DE") as unknown as FakeUtterance).voice).toBeNull();
