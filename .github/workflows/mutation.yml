@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,3 +26,6 @@ jobs:
       - run: bun install --frozen-lockfile
 
       - uses: mizchi/mutator@d452f084b4f239b42e37eb0f83b017d276fc6e92 # v0.5.15
+        with:
+          # On pull_request synchronize, event.before is the previous PR head, so pass it only on push
+          since: ${{ github.event_name == 'push' && github.event.before || '' }}
