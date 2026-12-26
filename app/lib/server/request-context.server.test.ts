@@ -23,3 +23,9 @@ describe("getRequestPath", () => {
     expect(path("https://example.com/a.data/b")).toBe("/a.data/b");
   });
 });
+
+describe("getRequestPath の細かい規則", () => {
+  it("_.data は末尾にあるときだけ取り除く", () => {
+    expect(getRequestPath(new Request("https://example.com/_.data/x"))).toBe("/_.data/x");
+  });
+});
