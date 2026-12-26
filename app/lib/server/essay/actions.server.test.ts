@@ -2,8 +2,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { requireUser } from "@/lib/server/session.server";
 import { recordStudyEvent } from "@/lib/server/study-events.server";
-import { applyMigrations, createUser } from "@/lib/server/test/db";
-import { gradeEssay } from "@/lib/shared/essay/grading";
+import { applyMigrations, createUser, getRows } from "@/lib/server/test/db";
+import { essaySubmissions } from "@/lib/server/db/schema";
+import { EssayGradingError, gradeEssay } from "@/lib/shared/essay/grading";
 
 import { submitEssay } from "./actions.server";
 
@@ -118,5 +119,69 @@ describe("submitEssay の中身の検証", () => {
       content: "a".repeat(2000),
     });
     expect(result).toHaveProperty("submission");
+  });
+});
+
+describe("submitEssay の添削と保存", () => {
+  it("用意したお題では、そのお題文と分量で添削し、結果を保存して学習記録を付ける", async () => {
+    const result = await submitEssay({
+      ...valid,
+      topicSource: "preset",
+      topicId: "self-introduction",
+      content: "  Je m'appelle Marie.  ",
+    });
+
+    expect(gradeEssay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        languageLabel: "フランス語",
+        topicPrompt: "名前・出身・年齢・趣味など、自己紹介の文章を書いてください。",
+        targetWordCount: 40,
+        content: "Je m'appelle Marie.",
+        criteriaMax,
+      }),
+    );
+    const [row] = await getRows(essaySubmissions, { userId: user.id });
+    expect(row).toMatchObject({
+      language: "french",
+      topicSource: "preset",
+      topicId: "self-introduction",
+      content: "Je m'appelle Marie.",
+      feedback,
+      model: "test-model",
+    });
+    expect(result).toEqual({
+      submission: expect.objectContaining({ id: row.id, topicId: "self-introduction" }),
+    });
+    expect(recordStudyEvent).toHaveBeenCalledWith(user.id, {
+      eventType: "essay",
+      itemId: row.id,
+      language: "french",
+    });
+  });
+
+  it("自分のお題は前後の空白を除いて使い、お題の id は保存しない", async () => {
+    await submitEssay({ ...valid, customTopicPrompt: "  週末の予定  ", customTargetWordCount: 60 });
+    expect(gradeEssay).toHaveBeenCalledWith(
+      expect.objectContaining({ topicPrompt: "週末の予定", targetWordCount: 60 }),
+    );
+    expect(await getRows(essaySubmissions, { userId: user.id })).toEqual([
+      expect.objectContaining({ topicSource: "custom", topicId: null, topicPrompt: "週末の予定" }),
+    ]);
+  });
+
+  it("添削で分かっている失敗はその文言を返し、何も保存しない", async () => {
+    vi.mocked(gradeEssay).mockRejectedValue(new EssayGradingError("混み合っています。"));
+    expect(await submitEssay(valid)).toEqual({ error: "混み合っています。" });
+    expect(await getRows(essaySubmissions, { userId: user.id })).toEqual([]);
+    expect(recordStudyEvent).not.toHaveBeenCalled();
+  });
+
+  it("予期しない失敗は、決まった文言で返す", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(gradeEssay).mockRejectedValue(new Error("boom"));
+    expect(await submitEssay(valid)).toEqual({
+      error: "AIによる添削中に予期しないエラーが発生しました。時間をおいて再度お試しください。",
+    });
+    consoleError.mockRestore();
   });
 });
