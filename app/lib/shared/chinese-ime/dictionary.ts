@@ -181,7 +181,6 @@ export function lookupCandidates(syllables: string[], rawInput: string): Candida
     if (words.length > 0) {
       for (const w of words) {
         if (!seenTexts.has(w.text)) {
-          seenTexts.add(w.text);
           candidates.push({
             text: w.text,
             weight: w.weight,
@@ -194,11 +193,10 @@ export function lookupCandidates(syllables: string[], rawInput: string): Candida
     }
   }
 
-  // 3. 続けて1字の候補を出す（先頭の1音節）
+  // 3. 続けて1字の候補を出す（先頭の1音節）。単語は2字以上なので、1字の候補と重なるのは文の候補だけ
   const charCandidates = getCharCandidates(syllables[0]);
   for (const c of charCandidates) {
     if (!seenTexts.has(c.text)) {
-      seenTexts.add(c.text);
       candidates.push({
         text: c.text,
         weight: c.weight,
