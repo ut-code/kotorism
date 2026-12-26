@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import { buildConjugation } from "./engine";
 import { formsFor, type RegularVerb, type VerbEntry } from "./types";
@@ -144,7 +144,7 @@ describe("buildConjugation (ドイツ語・強変化動詞)", () => {
 
     const override = ["sei", "seist", "sei", "seien", "seiet", "seien"] as const;
     const sein = buildConjugation({ ...gehen, konjunktivIOverride: [...override] });
-    expect(sein.konjunktivI.präsens).toEqual(override);
+    expect(sein.konjunktivI.präsens).toEqual([...override]);
   });
 });
 

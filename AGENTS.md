@@ -2,7 +2,7 @@
 
 This project uses React Router 8, which is newer than most training data. Read the relevant guide in `node_modules/react-router/docs/` before writing any code, and heed deprecation notices.
 
-- Routes come from the file layout via `@react-router/fs-routes` (`flatRoutes()` in `app/routes.ts`; see `node_modules/react-router/docs/how-to/file-route-conventions.md`). One route = one folder `app/routes/<dot.separated.name>/route.tsx`; other files in that folder (components, data, `content.mdx`) are co-located and are not routes. Route types come from `./+types/route` (run `npx react-router typegen`).
+- Routes come from the file layout via `@react-router/fs-routes` (`flatRoutes()` in `app/routes.ts`; see `node_modules/react-router/docs/how-to/file-route-conventions.md`). One route = one folder `app/routes/<dot.separated.name>/route.tsx`; other files in that folder (components, data, `content.mdx`) are co-located and are not routes. Route types come from `./+types/route` (run `bunx react-router typegen`).
 - Data goes through `loader` / `action` in route modules. Updates are sent with `useFetcher` / `IntentForm` to a route's `action`, which dispatches on `intent`. Loaders are revalidated automatically after an action.
 - Server-only code lives in `*.server.ts`. Auth helpers (`requireUser`, `getCurrentUser`) read the request from `AsyncLocalStorage`, set up by the middleware in `app/root.tsx`.
 
@@ -30,13 +30,13 @@ Test-first (TDD) is not required. Add tests where they pay off, after or alongsi
 
 Pick the cheapest test that can catch the bug. E2E is slow and runs on every PR, so it is the last resort, not the default.
 
-1. Unit test (Vitest, `<name>.test.ts`, node). Pure functions in `app/lib/shared`, server code in `app/lib/server` (in-memory DB), and properties of static data (quiz questions, section lists, verb lists). If a check only reads data, it belongs here, even if the bug was seen in the UI.
+1. Unit test (`bun test`, `<name>.test.ts`, node). Pure functions in `app/lib/shared`, server code in `app/lib/server` (in-memory DB), and properties of static data (quiz questions, section lists, verb lists). If a check only reads data, it belongs here, even if the bug was seen in the UI.
 2. E2E (Playwright, `e2e/`). Only for:
    - user scenarios that cross the server: auth, saving and reloading data, sharing, permissions — one happy path plus the error paths that matter;
    - real layout (positions, sizes, overflow) and touch gestures. Add these only for a regression that actually happened, not for every screen.
 
 There are no component tests (no Testing Library / jsdom). UI behaviour that stays inside one screen is not tested; move logic worth testing into a pure function in `lib/shared` and unit-test that. Do not add a test that only confirms something obvious.
 
-Run the Vitest tests with `npm test`.
+Run the unit tests with `bun run test` (`bun test`, Vitest-compatible API).
 
-- Before finishing, run `npm run lint`, `npm run typecheck` and the tests.
+- Before finishing, run `bun run lint`, `bun run typecheck` and the tests.

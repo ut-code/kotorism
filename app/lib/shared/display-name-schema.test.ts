@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import { DISPLAY_NAME_MAX_LENGTH, parseDisplayName } from "./display-name-schema";
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import { BOOK_PAGE_SHAPE, bookPagePath } from "./book-page";
 

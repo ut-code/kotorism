@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 import { DEFAULT_MODELS, resolveModels } from "./openrouter";
 
 describe("resolveModels", () => {

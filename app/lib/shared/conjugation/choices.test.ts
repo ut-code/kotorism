@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import { conjugationChoices } from "./choices";
 
@@ -33,7 +33,9 @@ describe("conjugationChoices", () => {
     );
     expect(choices).toHaveLength(4);
     expect(choices).toEqual(expect.arrayContaining(["a", "ai", "as"]));
-    expect(["avait", "aura"]).toContain(choices.find((c) => !["a", "ai", "as"].includes(c)));
+    expect<(string | undefined)[]>(["avait", "aura"]).toContain(
+      choices.find((c) => !["a", "ai", "as"].includes(c)),
+    );
   });
 
   it("同じ時制の別人称の形を優先して誤答にする", () => {

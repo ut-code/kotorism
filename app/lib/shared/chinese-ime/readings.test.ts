@@ -1,5 +1,5 @@
 import { pinyin } from "pinyin";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import { CHAR_DICT } from "./dict/chars";
 import { CHAR_READINGS } from "./dict/readings";

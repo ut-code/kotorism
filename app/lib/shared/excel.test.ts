@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import { createTemplateWorkbookBuffer, ExcelParseError, parseExcelWorkbook } from "./excel";
 import { MAX_EXCEL_UPLOAD_SIZE } from "./excel-constraints";

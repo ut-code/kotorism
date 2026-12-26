@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import {
   assistModeChoices,
@@ -10,7 +10,7 @@ import {
 describe("normalizeNotebookLanguage", () => {
   it("学習教材にある4言語はそのまま、それ以外（英語・空・不正な値）は指定なし（null）", () => {
     for (const language of ["french", "german", "spanish", "chinese"]) {
-      expect(normalizeNotebookLanguage(language)).toBe(language);
+      expect<string | null>(normalizeNotebookLanguage(language)).toBe(language);
     }
     for (const value of ["english", "", null, undefined, 1, "toString"]) {
       expect(normalizeNotebookLanguage(value)).toBeNull();

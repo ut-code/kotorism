@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import { getSections } from "./content";
 import { LANGUAGES } from "./languages";
@@ -33,7 +33,7 @@ describe.each([
     const titles = (await getSections(language)).map((s) => s.title);
     const first = titles.indexOf(order[0]);
     expect(first).toBeGreaterThanOrEqual(0);
-    expect(titles.slice(first, first + order.length)).toEqual(order);
+    expect(titles.slice(first, first + order.length)).toEqual([...order]);
   });
 });
 
