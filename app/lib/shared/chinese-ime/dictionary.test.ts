@@ -169,3 +169,14 @@ describe("辞書の単語の変換", () => {
     expect(wrong).toEqual([]);
   });
 });
+
+describe("辞書の並び", () => {
+  it("どの読みの候補も、よく使う順（weight の大きい順）に並んでいる", () => {
+    for (const dict of [CHINESE_IME_DICTIONARY.chars, CHINESE_IME_DICTIONARY.words]) {
+      const unsorted = Object.entries(dict).filter(([, entries]) =>
+        entries.some((entry, i) => i > 0 && entry.weight > entries[i - 1].weight),
+      );
+      expect(unsorted.map(([key]) => key)).toEqual([]);
+    }
+  });
+});
