@@ -41,3 +41,20 @@ describe("parseSubmitTranslationInput", () => {
     expect(parseSubmitTranslationInput(input).success).toBe(false);
   });
 });
+
+describe("parseSubmitTranslationInput の欄ごとのメッセージ", () => {
+  it.each([
+    ["language", 1, "言語が正しくありません。"],
+    ["problemSource", "other", "題材の指定方法が正しくありません。"],
+    ["problemId", 1, "問題が正しくありません。"],
+    ["direction", "sideways", "訳す方向が正しくありません。"],
+    ["customSourceText", 1, "原文を入力してください。"],
+    ["content", 1, "訳文を入力してください。"],
+    ["scoreMax", "10", "満点の指定が正しくありません。"],
+  ])("%s が正しくなければ、その欄のメッセージを返す", (key, value, error) => {
+    expect(parseSubmitTranslationInput({ ...valid, [key]: value })).toEqual({
+      success: false,
+      error,
+    });
+  });
+});
