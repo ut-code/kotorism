@@ -10,6 +10,8 @@ Sentry.init({ dsn: SENTRY_DSN, enabled: process.env.NODE_ENV === "production" })
 export const streamTimeout = 5_000;
 
 const sentryHandleRequest = Sentry.createSentryHandleRequest({
+  // Abort a little after React Router rejects pending promises, so the rejected boundaries can flush
+  streamTimeout: streamTimeout + 1000,
   ServerRouter,
   renderToPipeableStream,
   createReadableStreamFromReadable,
