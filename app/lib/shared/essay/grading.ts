@@ -62,7 +62,7 @@ ${criteriaLines}
 function extractJsonObject(text: string): Record<string, unknown> {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start === -1 || end === -1 || end < start) {
+  if (start === -1 || end < start) {
     throw new EssayGradingError("AIの応答からJSONを読み取れませんでした。");
   }
   try {
