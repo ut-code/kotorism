@@ -272,8 +272,8 @@ describe("Markdown の表の読み取りの細かい規則", () => {
       [
         "### 表",
         "| | 男性 |",
-        "| 定冠詞 | le",
-        "不定冠詞 | un |",
+        "| 定冠詞 | le | x",
+        "不定冠詞 | un | x |",
         "| 1列 |",
         "| 部分冠詞 | du |",
       ].join("\n"),
@@ -346,7 +346,7 @@ describe("数字と時刻の行の細かい規則", () => {
     expect(
       parseTimeItems(
         [
-          "| 10:30 | dix heures et demie /  / dix heures trente |",
+          "| 10:30 | dix heures et demie  /  / dix heures trente |",
           "| x10:30 | a |",
           "| 10:30x | a |",
           "| 11:00 |  |",
