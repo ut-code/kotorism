@@ -53,7 +53,7 @@ function convertFromSyllables(syllables: string[]): string | null {
   const n = syllables.length;
   if (n === 0) return null;
 
-  const dp: Array<DpNode | null> = new Array(n + 1).fill(null);
+  const dp: Array<DpNode | undefined> = [];
   dp[0] = { text: "", score: 0 };
 
   for (let i = 0; i < n; i++) {
@@ -103,7 +103,7 @@ function convertFromRawString(rawInput: string): string | null {
   const n = raw.length;
   if (n === 0) return null;
 
-  const dp: Array<DpNode | null> = new Array(n + 1).fill(null);
+  const dp: Array<DpNode | undefined> = [];
   dp[0] = { text: "", score: 0 };
 
   for (let i = 0; i < n; i++) {
