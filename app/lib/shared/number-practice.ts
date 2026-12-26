@@ -69,7 +69,8 @@ function similarity(a: NumberPracticeItem, b: NumberPracticeItem): number {
   return (hour(a.value) === hour(b.value) ? 2 : 0) + (a.value % 60 === b.value % 60 ? 2 : 0);
 }
 
-// 4択の誤答。同じ種類の問題の正解から、まぎらわしいものを優先して count 個選ぶ（同点は random で混ぜる）
+// 4択の誤答。同じ種類の問題の正解から、まぎらわしいものを優先して count 個選ぶ（同点は random で混ぜる）。
+// 問題自身は、正解と同じつづりとして飛ばされる
 export function pickDistractors(
   target: NumberPracticeItem,
   items: NumberPracticeItem[],
@@ -78,7 +79,7 @@ export function pickDistractors(
 ): string[] {
   const seen = new Set([normalize(target.answer)]);
   const candidates = items
-    .filter((item) => item.kind === target.kind && item.id !== target.id)
+    .filter((item) => item.kind === target.kind)
     .map((item) => ({ item, score: similarity(target, item), tiebreak: random() }))
     .sort((a, b) => b.score - a.score || a.tiebreak - b.tiebreak);
   const picked: string[] = [];
