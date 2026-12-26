@@ -840,11 +840,9 @@ export async function toggleStar(cardId: string, notebookId: string) {
     where: and(eq(cardProgress.cardId, cardId), eq(cardProgress.userId, user.id)),
     columns: { starred: true },
   });
-  const starred = progress?.starred ?? false;
-
   await upsertCardProgress(
     { cardId, userId: user.id, starred: true, starCount: 1 },
-    starred ? { starred: false } : { starred: true, starCount: sql`${cardProgress.starCount} + 1` },
+    progress?.starred ? { starred: false } : { starred: true, starCount: sql`${cardProgress.starCount} + 1` },
   );
 
   // 通常の暗記学習（全件）は並び順・件数が変わらないので再検証してよい
