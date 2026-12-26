@@ -248,6 +248,15 @@ describe("画面に出すエラーメッセージ", () => {
     ).toEqual(error("全体共有を有効にしてから編集を許可してください。"));
   });
 
+  it("みんなの単語帳の絞り込みは、4言語・その他・指定なしの言語を受け付ける", () => {
+    for (const language of ["french", "other", ""]) {
+      expect(parseCommunityNotebookFilters({ language })).toMatchObject({
+        success: true,
+        data: { language },
+      });
+    }
+  });
+
   it("みんなの単語帳の絞り込み", () => {
     expect(parseCommunityNotebookFilters({ search: "a".repeat(101) })).toEqual(
       error("検索語は100文字以内で入力してください。"),
