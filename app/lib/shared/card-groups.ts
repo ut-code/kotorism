@@ -62,9 +62,8 @@ function withMergedUp(mergedUp: MergedUp[], index: number, column: string, value
 
 // 先頭が start の結合（結合していなければそのマスだけ）に、そのすぐ下の組のマスを結合する
 export function mergeWithNext(mergedUp: MergedUp[], start: number, column: string): MergedUp[] {
-  const next = start + mergeSpans(mergedUp, column)[start];
-  if (next >= mergedUp.length) return mergedUp;
-  return withMergedUp(mergedUp, next, column, true);
+  // いちばん下の組なら、範囲外の番号になって何も変わらない
+  return withMergedUp(mergedUp, start + mergeSpans(mergedUp, column)[start], column, true);
 }
 
 // 先頭が start の結合から、いちばん下の組のマスだけを切り離す
