@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  CHINESE_IME_DICTIONARY,
   convertSentence,
   getCharCandidates,
   getWordCandidates,
@@ -136,5 +137,17 @@ describe("lookupCandidates の並びと重複", () => {
       text: "西安",
       kind: "sentence",
     });
+  });
+});
+
+describe("単語辞書の見出し", () => {
+  const keys = Object.keys(CHINESE_IME_DICTIONARY.words);
+
+  it("どの単語も、アポストロフィで区切った2音節以上の読みを持つ", () => {
+    expect(keys.filter((key) => key.split("'").length < 2)).toEqual([]);
+  });
+
+  it("車站のように、区切りの抜けた読みは無い", () => {
+    expect(convertSentence("chezhan")).toBe("车站");
   });
 });
