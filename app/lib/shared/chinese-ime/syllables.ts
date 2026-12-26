@@ -467,8 +467,6 @@ export function normalizeSyllable(raw: string): string {
   s = s.replace(/[āáǎàēéěèīíǐìōóǒòūúǔùüǖǘǚǜ]/g, (ch) => TONE_CHAR_MAP[ch] ?? ch);
   // 声調番号 (0-5) の除去
   s = s.replace(/[0-5]/g, "");
-  // ü を v に（念のため通常の ü も）
-  s = s.replace(/ü/g, "v");
   // lue / nue -> lve / nve
   s = s.replace(/^lue$/, "lve").replace(/^nue$/, "nve");
   return s;
