@@ -68,9 +68,8 @@ export function mergeWithNext(mergedUp: MergedUp[], start: number, column: strin
 
 // 先頭が start の結合から、いちばん下の組のマスだけを切り離す
 export function splitLast(mergedUp: MergedUp[], start: number, column: string): MergedUp[] {
-  const span = mergeSpans(mergedUp, column)[start];
-  if (span <= 1) return mergedUp;
-  return withMergedUp(mergedUp, start + span - 1, column, false);
+  // 結合していなければ、先頭のマス自身の「上と結合」を外すだけで何も変わらない
+  return withMergedUp(mergedUp, start + mergeSpans(mergedUp, column)[start] - 1, column, false);
 }
 
 // 保存する値。結合されたマスには、結合の先頭のマスの値を入れる
