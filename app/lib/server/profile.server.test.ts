@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "bun:test";
 
 import { prisma } from "@/lib/server/prisma.server";
 import { updateDisplayName } from "@/lib/server/profile.server";

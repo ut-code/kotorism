@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { requireUser } from "@/lib/server/session.server";
 

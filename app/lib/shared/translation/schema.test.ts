@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import { parseSubmitTranslationInput } from "./schema";
 
@@ -12,7 +12,7 @@ const valid = {
 
 describe("parseSubmitTranslationInput", () => {
   it("プリセットの問題の提出を通す", () => {
-    expect(parseSubmitTranslationInput(valid)).toEqual({ success: true, data: valid });
+    expect<unknown>(parseSubmitTranslationInput(valid)).toEqual({ success: true, data: valid });
   });
 
   it("カスタム原文の提出を通す", () => {

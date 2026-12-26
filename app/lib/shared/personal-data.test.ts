@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "bun:test";
 
 import { googleProfileToUser, withoutClientInfo, withoutOAuthTokens } from "./personal-data";
 
@@ -18,7 +18,7 @@ describe("googleProfileToUser", () => {
 
 describe("withoutOAuthTokens", () => {
   it("トークンと有効期限をすべて null にし、それ以外は残す", () => {
-    expect(
+    expect<unknown>(
       withoutOAuthTokens({
         providerId: "google",
         accountId: "1234567890",
@@ -42,7 +42,7 @@ describe("withoutOAuthTokens", () => {
 
 describe("withoutClientInfo", () => {
   it("IP アドレスと User-Agent を null にし、それ以外は残す", () => {
-    expect(
+    expect<unknown>(
       withoutClientInfo({ userId: "u1", ipAddress: "203.0.113.1", userAgent: "Mozilla/5.0" }),
     ).toEqual({ userId: "u1", ipAddress: null, userAgent: null });
   });

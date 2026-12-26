@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "bun:test";
 
 import { getNotebookRole, requireNotebookRole } from "./notebook-access.server";
 import { addEditor, applyMigrations, createNotebook, createUser } from "./test/db";
