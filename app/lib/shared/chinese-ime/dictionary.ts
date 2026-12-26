@@ -38,7 +38,6 @@ export function getWordCandidates(syllables: string[]): Array<{ text: string; we
 interface DpNode {
   text: string;
   score: number;
-  syllableCount: number;
 }
 
 /**
@@ -60,7 +59,7 @@ function convertFromSyllables(syllables: string[]): string | null {
   if (n === 0) return null;
 
   const dp: Array<DpNode | null> = new Array(n + 1).fill(null);
-  dp[0] = { text: "", score: 0, syllableCount: 0 };
+  dp[0] = { text: "", score: 0 };
 
   for (let i = 0; i < n; i++) {
     const cur = dp[i];
@@ -78,7 +77,6 @@ function convertFromSyllables(syllables: string[]): string | null {
           dp[i + len] = {
             text: cur.text + bestWord.text,
             score: candidateScore,
-            syllableCount: cur.syllableCount + len,
           };
         }
       }
@@ -94,7 +92,6 @@ function convertFromSyllables(syllables: string[]): string | null {
         dp[i + 1] = {
           text: cur.text + bestChar.text,
           score: candidateScore,
-          syllableCount: cur.syllableCount + 1,
         };
       }
     }
@@ -112,7 +109,7 @@ function convertFromRawString(rawInput: string): string | null {
   if (n === 0) return null;
 
   const dp: Array<DpNode | null> = new Array(n + 1).fill(null);
-  dp[0] = { text: "", score: 0, syllableCount: 0 };
+  dp[0] = { text: "", score: 0 };
 
   for (let i = 0; i < n; i++) {
     const cur = dp[i];
@@ -150,7 +147,6 @@ function convertFromRawString(rawInput: string): string | null {
           dp[end1] = {
             text: cur.text + bestChar.text,
             score: candidateScore,
-            syllableCount: cur.syllableCount + 1,
           };
         }
       }
@@ -173,7 +169,6 @@ function convertFromRawString(rawInput: string): string | null {
             dp[end2] = {
               text: cur.text + bestWord.text,
               score: candidateScore,
-              syllableCount: cur.syllableCount + 2,
             };
           }
         }
@@ -200,7 +195,6 @@ function convertFromRawString(rawInput: string): string | null {
               dp[end3] = {
                 text: cur.text + bestWord.text,
                 score: candidateScore,
-                syllableCount: cur.syllableCount + 3,
               };
             }
           }
@@ -227,7 +221,6 @@ function convertFromRawString(rawInput: string): string | null {
                 dp[end4] = {
                   text: cur.text + bestWord.text,
                   score: candidateScore,
-                  syllableCount: cur.syllableCount + 4,
                 };
               }
             }
