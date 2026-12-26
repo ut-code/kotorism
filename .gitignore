@@ -47,10 +47,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 
-/app/generated/prisma
 
-# prisma
-# 開発用DBの実体ファイルは各自のローカル環境で prisma migrate によって作成する（Git管理しない）
+# 開発用DBの実体ファイルは各自のローカル環境で bun run db:migrate によって作成する（Git管理しない）
+/dev.db
+/dev.db-journal
 /prisma/dev.db
 /prisma/dev.db-journal
 .vitest/
