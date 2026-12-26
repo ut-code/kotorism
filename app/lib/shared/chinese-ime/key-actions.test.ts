@@ -112,3 +112,10 @@ describe("imeKeyResult の変換中のキー一覧", () => {
     );
   });
 });
+
+describe("ページ送りのキー", () => {
+  it("= で次、- で前のページへ送る", () => {
+    expect(imeKeyResult(key("="), converting)).toEqual({ kind: "page", delta: 1 });
+    expect(imeKeyResult(key("-"), converting)).toEqual({ kind: "page", delta: -1 });
+  });
+});
