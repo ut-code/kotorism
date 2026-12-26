@@ -135,8 +135,9 @@ function convertFromRawString(rawInput: string): string | null {
           syl1 === "hng" ||
           syl1 === "ng";
         const sylPenalty = syl1 === "n" || syl1 === "m" ? -800 : isInterjection ? -500 : 0;
-        // 単語数ペナルティ(-1200)により無用な細分化（例: hao -> ha + o）を防ぐ
-        const candidateScore = cur.score + bestChar.weight + syl1.length * 600 - 1200 + sylPenalty;
+        // 単語数ペナルティ(-1200)により無用な細分化（例: hao -> ha + o）を防ぐ。
+        // 文字数に比例する加点は、どう区切っても合計が入力の長さで同じになるので付けない
+        const candidateScore = cur.score + bestChar.weight - 1200 + sylPenalty;
         const next = dp[end1];
         if (!next || candidateScore > next.score) {
           dp[end1] = {
@@ -157,8 +158,7 @@ function convertFromRawString(rawInput: string): string | null {
         const words2 = getWordCandidates([syl1, syl2]);
         if (words2.length > 0) {
           const bestWord = words2[0];
-          const candidateScore =
-            cur.score + bestWord.weight + 5000 + (syl1.length + syl2.length) * 600 - 1200;
+          const candidateScore = cur.score + bestWord.weight + 5000 - 1200;
           const next = dp[end2];
           if (!next || candidateScore > next.score) {
             dp[end2] = {
@@ -179,12 +179,7 @@ function convertFromRawString(rawInput: string): string | null {
           const words3 = getWordCandidates([syl1, syl2, syl3]);
           if (words3.length > 0) {
             const bestWord = words3[0];
-            const candidateScore =
-              cur.score +
-              bestWord.weight +
-              8000 +
-              (syl1.length + syl2.length + syl3.length) * 600 -
-              1200;
+            const candidateScore = cur.score + bestWord.weight + 8000 - 1200;
             const next = dp[end3];
             if (!next || candidateScore > next.score) {
               dp[end3] = {
@@ -205,12 +200,7 @@ function convertFromRawString(rawInput: string): string | null {
             const words4 = getWordCandidates([syl1, syl2, syl3, syl4]);
             if (words4.length > 0) {
               const bestWord = words4[0];
-              const candidateScore =
-                cur.score +
-                bestWord.weight +
-                11000 +
-                (syl1.length + syl2.length + syl3.length + syl4.length) * 600 -
-                1200;
+              const candidateScore = cur.score + bestWord.weight + 11000 - 1200;
               const next = dp[end4];
               if (!next || candidateScore > next.score) {
                 dp[end4] = {
