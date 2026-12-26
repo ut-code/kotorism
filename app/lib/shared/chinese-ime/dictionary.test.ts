@@ -7,6 +7,7 @@ import {
   getWordCandidates,
   lookupCandidates,
 } from "./dictionary";
+import { isPinyinSyllable } from "./syllables";
 
 describe("dictionary lookup", () => {
   it("1字辞書を引くと頻度順に漢字が並ぶ", () => {
@@ -149,5 +150,22 @@ describe("単語辞書の見出し", () => {
 
   it("車站のように、区切りの抜けた読みは無い", () => {
     expect(convertSentence("chezhan")).toBe("车站");
+  });
+});
+
+describe("辞書の単語の変換", () => {
+  const typeable = Object.keys(CHINESE_IME_DICTIONARY.words).filter((key) =>
+    key.split("'").every((syllable) => isPinyinSyllable(syllable)),
+  );
+
+  it("区切らずに打っても、区切って打っても、その読みのいちばんよく使う単語になる", () => {
+    const wrong = typeable.flatMap((key) => {
+      const best = getWordCandidates(key.split("'"))[0].text;
+      return [key, key.replaceAll("'", "")]
+        .map((input) => [input, convertSentence(input)] as const)
+        .filter(([, converted]) => converted !== best)
+        .map(([input, converted]) => `${input}: ${converted} (${best})`);
+    });
+    expect(wrong).toEqual([]);
   });
 });
