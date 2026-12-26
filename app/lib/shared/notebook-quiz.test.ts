@@ -301,3 +301,27 @@ describe("クイズの細かい規則", () => {
     expect(questions.map((q) => q.prompt)).toEqual(["p2"]);
   });
 });
+
+describe("クイズの細かい規則（続き）", () => {
+  const card = (id: string, rows: Record<string, string>[]) => ({ id, head: id, rows });
+
+  it("中国語でない単語帳には、列が中国語のテンプレートでもルビを付けない", () => {
+    expect(quizSupport(中国語, "意味", "french")?.rubyColumn).toBeNull();
+  });
+
+  it("ヒントの欠けた組は、ヒントに入れない", () => {
+    expect(quizHint([{ 意味: "猫", 例: "un chat" }, { 意味: "猫" }], "意味", "猫", "例")).toBe(
+      "un chat",
+    );
+  });
+
+  it("答えの無い組は、ほかの問題の選択肢にも使わない", () => {
+    const cards = [
+      card("a", [{ 単語: "a", 意味: "A" }]),
+      card("b", [{ 単語: "b", 意味: "B" }]),
+      card("x", [{ 単語: "x" }]),
+    ];
+    const [question] = buildNotebookQuizQuestions(cards, [cards[0]], "単語", "意味", 0, null, null);
+    expect([...question.choices].sort()).toEqual(["A", "B"]);
+  });
+});
