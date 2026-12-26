@@ -34,3 +34,40 @@ describe("normalizeCardData", () => {
     expect(normalizeCardData("x")).toEqual({ head: "", rows: [{}] });
   });
 });
+
+describe("normalizeCardData の細かい規則", () => {
+  it("rows の中の、オブジェクトでない組は空の組にする", () => {
+    expect(
+      normalizeCardData({ head: "a", rows: [null, "x", ["y"], { 意味: "猫" }] }),
+    ).toStrictEqual({
+      head: "a",
+      rows: [{}, {}, {}, { 意味: "猫" }],
+    });
+  });
+
+  it("cells 形式では、文字列でない値・空の値を落とし、足りない添字の列は組に入れない", () => {
+    expect(
+      normalizeCardData({
+        head: "a",
+        cells: { 意味: ["猫", "", 3, "ねこ"], 発音: ["ʃa"], 例: "x" },
+      }),
+    ).toStrictEqual({ head: "a", rows: [{ 意味: "猫", 発音: "ʃa" }, { 意味: "ねこ" }] });
+  });
+
+  it("配列の cells や single は旧形式として読まない", () => {
+    expect(normalizeCardData({ head: "a", cells: ["猫"], single: ["猫"] })).toStrictEqual({
+      head: "a",
+      rows: [{}],
+    });
+  });
+
+  it("single + senses 形式では、空の値を落とす", () => {
+    expect(
+      normalizeCardData({
+        head: "a",
+        single: { 意味: "猫", 発音: "" },
+        senses: [{ 意味: "", 例: "un chat" }],
+      }),
+    ).toStrictEqual({ head: "a", rows: [{ 意味: "猫", 例: "un chat" }] });
+  });
+});
