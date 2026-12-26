@@ -29,3 +29,10 @@ jobs:
         with:
           # On pull_request synchronize, event.before is the previous PR head, so pass it only on push
           since: ${{ github.event_name == 'push' && github.event.before || '' }}
+          args: --reporter text --reporter json --reporter html
+
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report
+          path: .mutator/report
