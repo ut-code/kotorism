@@ -246,16 +246,8 @@ export function handleImeAction(state: ImeState, action: ImeKeyAction): ImeState
     }
 
     case "backspace": {
-      if (state.rawInput.length > 0) {
-        const newRaw = state.rawInput.slice(0, -1);
-        const nextBase = updateStateFromRawInput(newRaw);
-        return {
-          ...nextBase,
-          committedText: null,
-        };
-      }
       return {
-        ...state,
+        ...updateStateFromRawInput(state.rawInput.slice(0, -1)),
         committedText: null,
       };
     }
