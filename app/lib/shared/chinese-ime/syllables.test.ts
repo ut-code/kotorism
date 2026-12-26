@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { isPinyinSyllable, normalizeSyllable, segmentPinyin } from "./syllables";
+import { isPinyinPrefix, isPinyinSyllable, normalizeSyllable, segmentPinyin } from "./syllables";
 
 const texts = (input: string) => segmentPinyin(input)?.map((s) => s.text);
 
@@ -66,5 +66,57 @@ describe("segmentPinyin", () => {
     expect(segmentPinyin("bv")).toBeNull();
     expect(segmentPinyin("")).toBeNull();
     expect(segmentPinyin("'")).toBeNull();
+  });
+});
+
+describe("normalizeSyllable の細かい規則", () => {
+  it("声調記号の付いた母音を、すべて記号なしの母音にする（ü は v）", () => {
+    const expected: Record<string, string> = {
+      āáǎà: "aaaa",
+      ēéěè: "eeee",
+      īíǐì: "iiii",
+      ōóǒò: "oooo",
+      ūúǔù: "uuuu",
+      üǖǘǚǜ: "vvvvv",
+    };
+    for (const [marked, plain] of Object.entries(expected)) {
+      expect(normalizeSyllable(marked)).toBe(plain);
+    }
+  });
+
+  it("声調の数字はすべて取り除く", () => {
+    expect(normalizeSyllable("ni3hao3")).toBe("nihao");
+  });
+
+  it("lue / nue は音節全体のときだけ lve / nve にする", () => {
+    expect(normalizeSyllable("lue")).toBe("lve");
+    expect(normalizeSyllable("nue")).toBe("nve");
+    expect(normalizeSyllable("xlue")).toBe("xlue");
+    expect(normalizeSyllable("luex")).toBe("luex");
+    expect(normalizeSyllable("xnue")).toBe("xnue");
+    expect(normalizeSyllable("nuex")).toBe("nuex");
+  });
+});
+
+describe("isPinyinPrefix", () => {
+  it("音節そのものも、音節の始まりとして扱う", () => {
+    expect(isPinyinPrefix("zhuang")).toBe(true);
+    expect(isPinyinPrefix("zhua")).toBe(true);
+    expect(isPinyinPrefix("zhuangx")).toBe(false);
+  });
+});
+
+describe("segmentPinyin の細かい規則", () => {
+  it("1文字の音節も、アポストロフィの前なら完全な音節として区切る", () => {
+    expect(segmentPinyin("a'o")).toEqual([
+      { text: "a", start: 0, end: 1, partial: false },
+      { text: "o", start: 2, end: 3, partial: false },
+    ]);
+  });
+
+  it("空白・先頭や末尾や連続したアポストロフィを含む入力は区切れない", () => {
+    for (const input of ["ni hao", " ni", "ni ", "'ni", "ni''hao", "ni'"]) {
+      expect(segmentPinyin(input)).toBeNull();
+    }
   });
 });
