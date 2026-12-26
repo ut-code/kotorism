@@ -36,8 +36,7 @@ export function speechForChoice(
   question: PronunciationQuestion,
   choice: string,
 ): string | undefined {
-  const index = question.choices.indexOf(choice);
-  return index < 0 ? undefined : question.choiceSpeech?.[index];
+  return question.choiceSpeech?.[question.choices.indexOf(choice)];
 }
 
 // 出題データの不備を1件ずつ説明文で返す
