@@ -48,3 +48,46 @@ describe("使わない個人情報を DB に保存しない", () => {
     });
   });
 });
+
+describe("認証の設定", () => {
+  it("セッションを更新するときも、IP アドレスと User-Agent を消す", async () => {
+    const hook = auth.options.databaseHooks?.session?.update?.before;
+    expect(
+      await hook?.({ ipAddress: "203.0.113.1", userAgent: "Mozilla/5.0", token: "t" } as never),
+    ).toEqual({ data: { ipAddress: null, userAgent: null, token: "t" } });
+  });
+
+  it("IP アドレスを追跡しない", () => {
+    expect(auth.options.advanced?.ipAddress?.disableIpTracking).toBe(true);
+  });
+
+  it("Google ログインは、環境変数のクライアント ID と秘密鍵を使い、無ければ空にする", () => {
+    const google = auth.options.socialProviders?.google;
+    expect(google?.clientId).toBe(process.env.GOOGLE_CLIENT_ID ?? "");
+    expect(google?.clientSecret).toBe(process.env.GOOGLE_CLIENT_SECRET ?? "");
+    expect(typeof google?.mapProfileToUser).toBe("function");
+  });
+});
+
+describe("アカウントの保存のフック", () => {
+  it.each(["create", "update"] as const)("%s でも OAuth のトークンを消す", async (when) => {
+    const hook = auth.options.databaseHooks?.account?.[when]?.before;
+    expect(
+      await hook?.({
+        accessToken: "a",
+        refreshToken: "r",
+        idToken: "i",
+        providerId: "google",
+      } as never),
+    ).toEqual({
+      data: {
+        accessToken: null,
+        refreshToken: null,
+        idToken: null,
+        accessTokenExpiresAt: null,
+        refreshTokenExpiresAt: null,
+        providerId: "google",
+      },
+    });
+  });
+});

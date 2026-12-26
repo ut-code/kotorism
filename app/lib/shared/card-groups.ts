@@ -37,8 +37,8 @@ export function initialMergedUp(rows: Row[], columns: string[]): MergedUp[] {
   return rows.map((row, index) =>
     Object.fromEntries(
       columns.map((column) => {
-        const value = row[column] ?? "";
-        return [column, index > 0 && value !== "" && value === (rows[index - 1][column] ?? "")];
+        const value = row[column];
+        return [column, index > 0 && !!value && value === rows[index - 1][column]];
       }),
     ),
   );
@@ -62,16 +62,14 @@ function withMergedUp(mergedUp: MergedUp[], index: number, column: string, value
 
 // 先頭が start の結合（結合していなければそのマスだけ）に、そのすぐ下の組のマスを結合する
 export function mergeWithNext(mergedUp: MergedUp[], start: number, column: string): MergedUp[] {
-  const next = start + mergeSpans(mergedUp, column)[start];
-  if (next >= mergedUp.length) return mergedUp;
-  return withMergedUp(mergedUp, next, column, true);
+  // いちばん下の組なら、範囲外の番号になって何も変わらない
+  return withMergedUp(mergedUp, start + mergeSpans(mergedUp, column)[start], column, true);
 }
 
 // 先頭が start の結合から、いちばん下の組のマスだけを切り離す
 export function splitLast(mergedUp: MergedUp[], start: number, column: string): MergedUp[] {
-  const span = mergeSpans(mergedUp, column)[start];
-  if (span <= 1) return mergedUp;
-  return withMergedUp(mergedUp, start + span - 1, column, false);
+  // 結合していなければ、先頭のマス自身の「上と結合」を外すだけで何も変わらない
+  return withMergedUp(mergedUp, start + mergeSpans(mergedUp, column)[start] - 1, column, false);
 }
 
 // 保存する値。結合されたマスには、結合の先頭のマスの値を入れる
@@ -80,7 +78,7 @@ export function expandMergedValues(rows: Row[], mergedUp: MergedUp[], columns: s
   rows.forEach((row, index) => {
     const values = { ...row };
     for (const column of columns) {
-      if (index > 0 && mergedUp[index]?.[column]) {
+      if (mergedUp[index]?.[column]) {
         const leader = expanded[index - 1][column];
         if (leader === undefined) delete values[column];
         else values[column] = leader;

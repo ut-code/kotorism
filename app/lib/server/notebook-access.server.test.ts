@@ -1,6 +1,10 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 
-import { getNotebookRole, requireNotebookRole } from "./notebook-access.server";
+import {
+  getNotebookRole,
+  requireNotebookRole,
+  requireNotebookShareAccess,
+} from "./notebook-access.server";
 import { addEditor, applyMigrations, createNotebook, createUser } from "./test/db";
 
 let owner: { id: string };
@@ -66,5 +70,39 @@ describe("requireNotebookRole", () => {
 
   it("存在しない単語帳は拒否される", async () => {
     await expect(requireNotebookRole("no-such-notebook", owner.id, "member")).rejects.toThrow();
+  });
+});
+
+describe("共同編集者と全体共有", () => {
+  it("全体共有で編集できる単語帳でも、共同編集者は共同編集者として扱う", async () => {
+    const owner = await createUser();
+    const editor = await createUser();
+    const notebook = await createNotebook(owner.id, {
+      isCommunityShared: true,
+      allowCommunityEdits: true,
+    });
+    await addEditor(notebook.id, editor.id);
+    expect(await getNotebookRole(notebook.id, editor.id)).toBe("editor");
+  });
+});
+
+describe("requireNotebookShareAccess", () => {
+  it("リンク公開ならログインを求めず、全体共有だけならログインを求め、どちらでもなければ見つからない", async () => {
+    await expect(
+      requireNotebookShareAccess({ isPublic: true, isCommunityShared: false }),
+    ).resolves.toBeUndefined();
+    await expect(
+      requireNotebookShareAccess({ isPublic: true, isCommunityShared: true }),
+    ).resolves.toBeUndefined();
+    // リクエストの外で呼ぶので、ログインの確認をしようとするとエラーになる
+    await expect(
+      requireNotebookShareAccess({ isPublic: false, isCommunityShared: true }),
+    ).rejects.toThrow("リクエストの外から呼ばれました");
+    const notFound = await requireNotebookShareAccess({
+      isPublic: false,
+      isCommunityShared: false,
+    }).catch((error: unknown) => error);
+    expect(notFound).toBeInstanceOf(Response);
+    expect((notFound as Response).status).toBe(404);
   });
 });

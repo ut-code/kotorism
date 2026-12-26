@@ -26,3 +26,14 @@ describe("splitAtPhraseBreaks", () => {
     expect(splitAtPhraseBreaks("")).toEqual([]);
   });
 });
+
+describe("splitAtPhraseBreaks の区切り文字", () => {
+  it.each(["・", "、", "，", "／", "/", " ", "　", "）", ")"])("「%s」の後ろで区切る", (mark) => {
+    expect(splitAtPhraseBreaks(`前${mark}後`)).toEqual([`前${mark}`, "後"]);
+  });
+
+  it.each(["（", "("])("「%s」の前で区切り、先頭なら空の塊を作らない", (mark) => {
+    expect(splitAtPhraseBreaks(`前${mark}後`)).toEqual(["前", `${mark}後`]);
+    expect(splitAtPhraseBreaks(`${mark}後`)).toEqual([`${mark}後`]);
+  });
+});

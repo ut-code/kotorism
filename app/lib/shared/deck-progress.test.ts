@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
-import { restoreQuizProgress, restoreStudyProgress, type QuizProgress } from "./deck-progress";
+import {
+  deckProgressKey,
+  restoreQuizProgress,
+  restoreStudyProgress,
+  studyUnitKey,
+  type QuizProgress,
+} from "./deck-progress";
 
 describe("restoreStudyProgress", () => {
   const keys = ["a:0", "b:0", "b:1", "c:0"];
@@ -84,11 +90,30 @@ describe("restoreQuizProgress", () => {
     expect(restoreQuizProgress(base, { ...context, cardIds: ["b"] })).toBeNull();
   });
 
+  it("結果画面・★だけ・音声なしの途中経過や、正解と誤答で全問になった途中経過も戻す", () => {
+    const finished = {
+      ...base,
+      phase: "result" as const,
+      target: "starred" as const,
+      audio: "off" as const,
+      correctCount: 1,
+    };
+    expect(restoreQuizProgress(finished, context)).toEqual(finished);
+  });
+
   it("数が合わない・選んだ選択肢が無い・形が壊れているときは null", () => {
     expect(restoreQuizProgress({ ...base, index: 2 }, context)).toBeNull();
     expect(restoreQuizProgress({ ...base, correctCount: 2 }, context)).toBeNull();
     expect(restoreQuizProgress({ ...base, selected: "鳥" }, context)).toBeNull();
     expect(restoreQuizProgress({ ...base, phase: "settings" }, context)).toBeNull();
     expect(restoreQuizProgress("broken", context)).toBeNull();
+  });
+});
+
+describe("保存先のキー", () => {
+  it("画面と単語帳ごとに別のキーにする", () => {
+    expect(deckProgressKey("quiz", "n1")).toBe("kotorism:progress:quiz:n1");
+    expect(deckProgressKey("share-study", "n1")).not.toBe(deckProgressKey("study", "n1"));
+    expect(studyUnitKey("c1", 2)).toBe("c1:2");
   });
 });

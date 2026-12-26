@@ -52,37 +52,53 @@ describe("findQuestionProblems", () => {
   });
 
   it("解説が空の問題を見つける", () => {
-    expect(problems([question({ explanation: " " })])).toHaveLength(1);
-    expect(problems([blank({ explanation: "" })])).toHaveLength(1);
+    expect(problems([question({ explanation: " " })])).toEqual(["c1: 解説がありません"]);
+    expect(problems([blank({ explanation: "" })])).toEqual(["b1: 解説がありません"]);
   });
 
   it("id の重複を見つける", () => {
-    expect(problems([question({ id: "x" }), blank({ id: "x" })])).toHaveLength(1);
+    expect(problems([question({ id: "x" }), blank({ id: "x" })])).toEqual([
+      "x: id が重複しています",
+    ]);
   });
 
   it("選択肢が4つでない・重複する・正解を含まない問題を見つける", () => {
-    expect(problems([question({ choices: ["a", "b", "c"] })])).toHaveLength(1);
-    expect(problems([question({ choices: ["a", "a", "c", "d"] })])).toHaveLength(1);
-    expect(problems([question({ answer: "z" })])).toHaveLength(1);
+    expect(problems([question({ choices: ["a", "b", "c"] })])).toEqual([
+      "c1: 選択肢が4つではありません",
+    ]);
+    expect(problems([question({ choices: ["a", "a", "c", "d"] })])).toEqual([
+      "c1: 選択肢が重複しています",
+    ]);
+    expect(problems([question({ answer: "z" })])).toEqual(["c1: 正解が選択肢にありません"]);
   });
 
   it("穴埋め・文脈の問題文に空欄がちょうど1つない問題を見つける", () => {
-    expect(problems([blank({ prompt: "我不想去。" })])).toHaveLength(1);
+    expect(problems([blank({ prompt: "我不想去。" })])).toEqual([
+      "b1: 空欄がちょうど1つではありません",
+    ]);
     expect(problems([blank({ prompt: `${BLANK}${BLANK}` })])).toHaveLength(1);
     expect(problems([blank({ focus: "context", prompt: "A：好。" })])).toHaveLength(1);
   });
 
   it("穴埋めの問題に日本語訳（note）が無いのを見つける", () => {
-    expect(problems([blank({ note: undefined })])).toHaveLength(1);
+    expect(problems([blank({ note: undefined })])).toEqual(["b1: 日本語訳がありません"]);
+    expect(problems([blank({ note: " " })])).toEqual(["b1: 日本語訳がありません"]);
+    expect(
+      problems([question({ focus: "context", prompt: `A：${BLANK}`, note: undefined })]),
+    ).toEqual([]);
   });
 
   it("単元タグが無い・知らない単元タグが付いた問題を見つける", () => {
-    expect(problems([question({ units: [] })])).toHaveLength(1);
-    expect(problems([blank({ units: ["unknown"] })])).toHaveLength(1);
+    expect(problems([question({ units: [] })])).toEqual(["c1: 単元タグがありません"]);
+    expect(problems([blank({ units: ["aspect", "unknown"] })])).toEqual([
+      "b1: 知らない単元タグがあります",
+    ]);
   });
 
   it("同じ単元タグが重複している問題を見つける", () => {
-    expect(problems([question({ units: ["aspect", "aspect"] })])).toHaveLength(1);
+    expect(problems([question({ units: ["aspect", "aspect"] })])).toEqual([
+      "c1: 単元タグが重複しています",
+    ]);
   });
 });
 

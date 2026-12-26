@@ -150,3 +150,31 @@ describe("expandMergedValues", () => {
     ]);
   });
 });
+
+describe("結合の細かい規則", () => {
+  it("結合の先頭のマスが空なら、結合されたマスの値も消す", () => {
+    expect(
+      expandMergedValues(
+        [{ 意味: "猫" }, { 意味: "犬", 例: "x" }],
+        [
+          { 意味: false, 例: false },
+          { 意味: false, 例: true },
+        ],
+        ["意味", "例"],
+      ),
+    ).toStrictEqual([{ 意味: "猫" }, { 意味: "犬" }]);
+  });
+
+  it("どちらも空のマスは結合しない", () => {
+    expect(initialMergedUp([{}, {}], ["意味"])).toEqual([{ 意味: false }, { 意味: false }]);
+  });
+
+  it("いちばん下の組や、結合していないマスへの操作では何も変わらない", () => {
+    const mergedUp = [{ 意味: false }, { 意味: true }];
+    expect(mergeWithNext(mergedUp, 0, "意味")).toEqual(mergedUp);
+    expect(splitLast([{ 意味: false }, { 意味: false }], 1, "意味")).toEqual([
+      { 意味: false },
+      { 意味: false },
+    ]);
+  });
+});

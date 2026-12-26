@@ -53,3 +53,9 @@ describe("conjugationChoices", () => {
     expect(conjugationChoices("x", ["x", "x", "y"], []).sort()).toEqual(["x", "y"]);
   });
 });
+
+describe("選択肢の混ぜ方", () => {
+  it("Fisher-Yates で混ぜる", () => {
+    expect(conjugationChoices("a", ["b", "c", "d"], [], () => 0.5)).toEqual(["a", "c", "b", "d"]);
+  });
+});

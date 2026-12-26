@@ -3,7 +3,9 @@ import { describe, expect, it } from "bun:test";
 import {
   assistModeChoices,
   assistModeFor,
+  INPUT_ASSIST_LABELS,
   isPinyinColumn,
+  NOTEBOOK_LANGUAGE_LABELS,
   normalizeNotebookLanguage,
 } from "./notebook-language";
 
@@ -65,5 +67,15 @@ describe("assistModeFor", () => {
   it("指定なしの単語帳は、どの列も補助なし", () => {
     expect(assistModeFor(null, 0, "単語")).toBe("off");
     expect(assistModeFor(null, 0, "単語", "accent")).toBe("off");
+  });
+});
+
+describe("言語と入力補助の名前", () => {
+  it("どれにも、重ならない名前がある", () => {
+    for (const labels of [NOTEBOOK_LANGUAGE_LABELS, INPUT_ASSIST_LABELS]) {
+      const names = Object.values(labels);
+      expect(names.every((name) => name.length > 0)).toBe(true);
+      expect(new Set(names).size).toBe(names.length);
+    }
   });
 });

@@ -45,7 +45,7 @@ export type SwipeDirection = "left" | "right";
 
 // 今のページの右隣・左隣のページ。3画面以外のページではnull（フリックで移動しない）
 export function getSwipeDestination(pathname: string, direction: SwipeDirection): string | null {
-  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const normalized = pathname.replace(/\/+$/, "");
   const index = SWIPE_PAGES.findIndex((page) => page === normalized);
   if (index === -1) return null;
   const step = direction === "right" ? 1 : -1;

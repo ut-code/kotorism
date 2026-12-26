@@ -179,3 +179,37 @@ describe("parseExcelWorkbook のセルと行の扱い", () => {
     );
   });
 });
+
+describe("parseExcelWorkbook の列と組（続き）", () => {
+  it("1行目の途中の空のセルにも列番号の名前を付け、1行目より広い行の列も読む", async () => {
+    const result = await parseExcelWorkbook(
+      await workbookBuffer([
+        ["見出し語", null, "意味"],
+        ["chat", "a", "猫", "x"],
+      ]),
+    );
+    expect(result.columns).toEqual(["見出し語", "列2", "意味", "列4"]);
+    expect(result.rows).toEqual([{ head: "chat", rows: [{ 列2: "a", 意味: "猫", 列4: "x" }] }]);
+  });
+
+  it("空の列名の代わりの名前が、ほかの列名と重なれば番号を付ける", async () => {
+    const result = await parseExcelWorkbook(
+      await workbookBuffer([
+        ["見出し語", "列3", ""],
+        ["chat", "a", "b"],
+      ]),
+    );
+    expect(result.columns).toEqual(["見出し語", "列3", "列3 (3)"]);
+  });
+
+  it("同じ見出し語の、値の無い行は組を増やさない", async () => {
+    const result = await parseExcelWorkbook(
+      await workbookBuffer([
+        ["見出し語", "意味"],
+        ["chat", "猫"],
+        ["chat", null],
+      ]),
+    );
+    expect(result.rows).toEqual([{ head: "chat", rows: [{ 意味: "猫" }] }]);
+  });
+});

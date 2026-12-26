@@ -37,7 +37,7 @@ export function starColorFor(starCount: number, colors: StarColors): string | un
 
 // localStorageから読み込む。SSR中（window未定義）や壊れた保存値の場合はデフォルト値にフォールバックする
 export function loadStarColors(): StarColors {
-  if (typeof window === "undefined") return DEFAULT_STAR_COLORS;
+  // SSR 中は window が無く、下の try で既定の色になる
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STAR_COLORS;

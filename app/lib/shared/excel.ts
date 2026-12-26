@@ -78,10 +78,8 @@ export async function parseExcelWorkbook(buffer: ArrayBuffer): Promise<ParsedNot
 
   // 1行目のコラム名を取得する
   const headerRow = worksheet.getRow(1);
+  // データのあるシートには必ずセルがあるので、列は1つ以上ある
   const columnCount = Math.max(headerRow.actualCellCount, worksheet.actualColumnCount);
-  if (columnCount === 0) {
-    throw new ExcelParseError("1行目にヘッダーが見つかりませんでした。");
-  }
 
   // 列名の組み立て
   const usedNames = new Set<string>();
@@ -109,10 +107,6 @@ export async function parseExcelWorkbook(buffer: ArrayBuffer): Promise<ParsedNot
 
   for (let r = 2; r <= worksheet.rowCount; r += 1) {
     const row = worksheet.getRow(r);
-    if (row.actualCellCount === 0) {
-      continue;
-    }
-
     // cellValues：各列のセル値を文字化した配列
     const cellValues = columns.map((_, index) => cellToText(row.getCell(index + 1).value));
     const hasValue = cellValues.some((text) => text !== "");
