@@ -1,7 +1,8 @@
 import { redirect } from "react-router";
 import { notFound } from "@/lib/server/http.server";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { orThrow } from "@/lib/server/db/rows.server";
+import { findCardProgress, findNotebookWithCards } from "@/lib/server/notebook-queries.server";
 import { requireUser } from "@/lib/server/session.server";
 import { recordNotebookView } from "@/lib/server/recent-activity.server";
 import { getNotebookRole } from "@/lib/server/notebook-access.server";
@@ -24,10 +25,7 @@ export async function loader({ params }: Route.LoaderArgs) {
   void recordNotebookView(user.id, notebookId).catch(console.error);
 
   // 単語帳と、その中のカードをposition昇順（表側の並び順）で取得する
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    include: { cards: { orderBy: { position: "asc" } } },
-  });
+  const notebook = orThrow(await findNotebookWithCards(notebookId));
 
   // 暗記するカードが1件も無い状態では学習モードが成立しないため、
   // 単語帳のトップページ（追加フォームがある場所）へ差し戻す
@@ -36,9 +34,7 @@ export async function loader({ params }: Route.LoaderArgs) {
   }
 
   // ★・暗記モード表示回数はユーザーごとに独立しているため、自分の進捗だけを取得してカードにマージする
-  const progressRows = await prisma.cardProgress.findMany({
-    where: { userId: user.id, card: { notebookId } },
-  });
+  const progressRows = await findCardProgress(user.id, notebookId);
   const progressByCardId = new Map(progressRows.map((progress) => [progress.cardId, progress]));
 
   // シャッフルやフリップ等のインタラクションはすべてクライアント側のStudyDeckが担当するため、

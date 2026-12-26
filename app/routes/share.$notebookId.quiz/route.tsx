@@ -3,7 +3,7 @@ import Link from "@/components/Link";
 import QuizDeck from "@/components/my-notebooks/QuizDeck";
 import { notFound } from "@/lib/server/http.server";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { findNotebookWithCards } from "@/lib/server/notebook-queries.server";
 import { requireNotebookShareAccess } from "@/lib/server/notebook-access.server";
 import { normalizeCardData } from "@/lib/shared/card-data";
 import { normalizeColumns } from "@/lib/shared/notebook-columns";
@@ -14,10 +14,7 @@ export async function loader({ params }: Route.LoaderArgs) {
   const { notebookId } = params;
 
   // リンク公開は誰でも、全体共有はログインユーザーだけが解ける
-  const notebook = await prisma.notebook.findUnique({
-    where: { id: notebookId },
-    include: { cards: { orderBy: { position: "asc" } } },
-  });
+  const notebook = await findNotebookWithCards(notebookId);
 
   if (!notebook) {
     notFound();

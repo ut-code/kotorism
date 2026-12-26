@@ -1,7 +1,10 @@
 import Link from "@/components/Link";
 import { redirect, useFetcher } from "react-router";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { and, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { notebookInvites, notebookShares } from "@/lib/server/db/schema";
 import { getCurrentUser } from "@/lib/server/session.server";
 import { acceptInvite } from "@/lib/server/my-notebooks/sharing-actions.server";
 import type { Route } from "./+types/route";
@@ -19,11 +22,10 @@ export async function loader({ params }: Route.LoaderArgs) {
     throw redirect(`/login?redirect=${encodeURIComponent(`/invite/${token}`)}`);
   }
 
-  const invite = await prisma.notebookInvite.findUnique({
-    where: { token },
-    select: {
-      notebook: { select: { id: true, title: true, userId: true } },
-    },
+  const invite = await db.query.notebookInvites.findFirst({
+    where: eq(notebookInvites.token, token),
+    columns: {},
+    with: { notebook: { columns: { id: true, title: true, userId: true } } },
   });
 
   // 無効な招待リンク。ページ側で案内を表示する
@@ -33,9 +35,12 @@ export async function loader({ params }: Route.LoaderArgs) {
   if (invite.notebook.userId === user.id) {
     throw redirect(`/my-notebooks/${invite.notebook.id}`);
   }
-  const existingShare = await prisma.notebookShare.findUnique({
-    where: { notebookId_userId: { notebookId: invite.notebook.id, userId: user.id } },
-    select: { id: true },
+  const existingShare = await db.query.notebookShares.findFirst({
+    where: and(
+      eq(notebookShares.notebookId, invite.notebook.id),
+      eq(notebookShares.userId, user.id),
+    ),
+    columns: { id: true },
   });
   if (existingShare) {
     throw redirect(`/my-notebooks/${invite.notebook.id}`);

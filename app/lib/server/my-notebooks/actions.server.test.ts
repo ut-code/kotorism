@@ -1,17 +1,21 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { asc, eq } from "drizzle-orm";
+import { db } from "@/lib/server/db/index.server";
+import { notebooks, cards, cardProgress } from "@/lib/server/db/schema";
 import { sortNotebooks } from "@/lib/shared/notebook-order";
 import { toStudyDay } from "@/lib/shared/study-calendar";
 import { requireUser } from "@/lib/server/session.server";
 import {
   addEditor,
   applyMigrations,
+  countRows,
   createCard,
   createNotebook,
   createUser,
+  getRow,
+  getRows,
   redirectLocation,
-  runMigration,
 } from "@/lib/server/test/db";
 
 import {
@@ -80,9 +84,7 @@ describe("createBlankNotebook", () => {
       createBlankNotebook(form({ title: " 新しい帳 " })),
     );
 
-    const created = await prisma.notebook.findFirstOrThrow({
-      where: { userId: owner.id, title: "新しい帳" },
-    });
+    const created = await getRow(notebooks, { userId: owner.id, title: "新しい帳" });
     expect(created.columns).toEqual(["見出し語", "意味"]);
     // 開いたページでタイトルを入力できるよう、?new=1 を付けて開く
     expect(location).toBe(`/my-notebooks/${created.id}?new=1`);
@@ -91,37 +93,52 @@ describe("createBlankNotebook", () => {
   it("then=import なら、取り込み欄を開くよう ?import=1 も付けて開く", async () => {
     loginAs(owner);
     const location = await redirectLocation(() => createBlankNotebook(form({ then: "import" })));
-    const created = await prisma.notebook.findFirstOrThrow({
-      where: { userId: owner.id, title: "無題の単語帳" },
-    });
+    const created = await getRow(notebooks, { userId: owner.id, title: "無題の単語帳" });
     expect(location).toBe(`/my-notebooks/${created.id}?new=1&import=1`);
   });
 
   it("タイトルが無い・空(空白のみ)なら「無題の単語帳」で作成する", async () => {
     loginAs(owner);
     const location = await redirectLocation(() => createBlankNotebook(form({})));
-    const created = await prisma.notebook.findFirstOrThrow({
-      where: { userId: owner.id, title: "無題の単語帳" },
-    });
+    const created = await getRow(notebooks, { userId: owner.id, title: "無題の単語帳" });
     expect(location).toBe(`/my-notebooks/${created.id}?new=1`);
 
     await redirectLocation(() => createBlankNotebook(form({ title: "   " })));
-    expect(
-      await prisma.notebook.count({ where: { userId: owner.id, title: "無題の単語帳" } }),
-    ).toBe(2);
+    expect(await countRows(notebooks, { userId: owner.id, title: "無題の単語帳" })).toBe(2);
   });
 });
 
 describe("copySharedNotebook", () => {
+  it("SQLite の変数の上限を超える数の単語でも、すべてコピーする", async () => {
+    const source = await createNotebook(owner.id, { isPublic: true });
+    const total = 6000;
+    for (let start = 0; start < total; start += 500) {
+      await db.insert(cards).values(
+        Array.from({ length: 500 }, (_, i) => ({
+          notebookId: source.id,
+          data: {},
+          position: start + i,
+        })),
+      );
+    }
+
+    loginAs(stranger);
+    const location = await redirectLocation(() => copySharedNotebook(source.id));
+    const copyId = location?.split("/").at(-1) ?? "";
+    expect(await countRows(cards, { notebookId: copyId })).toBe(total);
+  });
+
   it("共有単語帳を自分の非共有単語帳として複製し、共有元は変更しない", async () => {
     const source = await createNotebook(owner.id, {
       isCommunityShared: true,
       language: "french",
     });
-    await prisma.notebook.update({
-      where: { id: source.id },
-      data: { title: "共有教材", columns: ["見出し語", "意味", "例文"] },
-    });
+    await db
+      .update(notebooks)
+      .set({ title: "共有教材", columns: ["見出し語", "意味", "例文"] })
+      .where(eq(notebooks.id, source.id))
+      .returning()
+      .get();
     await createCard(source.id, "bonjour");
 
     loginAs(stranger);
@@ -130,9 +147,9 @@ describe("copySharedNotebook", () => {
     const copyId = location?.split("/").at(-1);
     if (!copyId) throw new Error("コピー先の単語帳IDがリダイレクト先にありません。");
 
-    const copy = await prisma.notebook.findUniqueOrThrow({
-      where: { id: copyId },
-      include: { cards: true },
+    const copy = await db.query.notebooks.findFirst({
+      where: eq(notebooks.id, copyId),
+      with: { cards: true },
     });
     expect(copy).toMatchObject({
       title: "共有教材（コピー）",
@@ -145,10 +162,10 @@ describe("copySharedNotebook", () => {
       favorite: false,
       studied: false,
     });
-    expect(copy.cards).toHaveLength(1);
-    expect(copy.cards[0].data).toEqual({ head: "bonjour", rows: [{ 意味: "bonjourの意味" }] });
+    expect(copy?.cards).toHaveLength(1);
+    expect(copy?.cards[0].data).toEqual({ head: "bonjour", rows: [{ 意味: "bonjourの意味" }] });
 
-    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: source.id } })).toMatchObject({
+    expect(await getRow(notebooks, { id: source.id })).toMatchObject({
       title: "共有教材",
       userId: owner.id,
       isCommunityShared: true,
@@ -157,9 +174,7 @@ describe("copySharedNotebook", () => {
     const repeatedLocation = await redirectLocation(() => copySharedNotebook(source.id));
     const repeatedCopyId = repeatedLocation?.split("/").at(-1);
     if (!repeatedCopyId) throw new Error("2冊目のコピー先IDがリダイレクト先にありません。");
-    expect((await prisma.notebook.findUniqueOrThrow({ where: { id: repeatedCopyId } })).title).toBe(
-      "共有教材（コピー） 1",
-    );
+    expect((await getRow(notebooks, { id: repeatedCopyId })).title).toBe("共有教材（コピー） 1");
   });
 
   it("非公開の単語帳はコピーできない", async () => {
@@ -172,7 +187,7 @@ describe("renameNotebook", () => {
   it("作成者はタイトルを変えられる（前後の空白は取り除く）", async () => {
     loginAs(owner);
     expect(await renameNotebook(notebook.id, form({ title: " 11月の英単語 " }))).toEqual({});
-    const renamed = await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } });
+    const renamed = await getRow(notebooks, { id: notebook.id });
     expect(renamed.title).toBe("11月の英単語");
   });
 
@@ -180,14 +195,16 @@ describe("renameNotebook", () => {
     loginAs(owner);
     const state = await renameNotebook(notebook.id, form({ title: "  " }));
     expect(state.error).toBeTruthy();
-    const unchanged = await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } });
+    const unchanged = await getRow(notebooks, { id: notebook.id });
     expect(unchanged.title).toBe("テスト用の単語帳");
   });
 
   it("自分の別の単語帳と名前が重なるときは保存せず、番号・日付を付けた名前の候補を返す", async () => {
-    await prisma.notebook.create({
-      data: { title: "フランス語", userId: owner.id, columns: ["見出し語", "意味"] },
-    });
+    await db
+      .insert(notebooks)
+      .values({ title: "フランス語", userId: owner.id, columns: ["見出し語", "意味"] })
+      .returning()
+      .get();
     loginAs(owner);
     const today = toStudyDay(new Date());
     const state = await renameNotebook(notebook.id, form({ title: "フランス語" }));
@@ -196,20 +213,22 @@ describe("renameNotebook", () => {
       numbered: "フランス語 1",
       dated: `フランス語 ${today}`,
     });
-    const unchanged = await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } });
+    const unchanged = await getRow(notebooks, { id: notebook.id });
     expect(unchanged.title).toBe("テスト用の単語帳");
   });
 
   it("名前が重なるときに選んだ方法（このまま・番号・日付）で保存する", async () => {
-    await prisma.notebook.create({
-      data: { title: "フランス語", userId: owner.id, columns: ["見出し語", "意味"] },
-    });
+    await db
+      .insert(notebooks)
+      .values({ title: "フランス語", userId: owner.id, columns: ["見出し語", "意味"] })
+      .returning()
+      .get();
     loginAs(owner);
     const titleAfter = async (onDuplicate: string) => {
       expect(await renameNotebook(notebook.id, form({ title: "フランス語", onDuplicate }))).toEqual(
         {},
       );
-      return (await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).title;
+      return (await getRow(notebooks, { id: notebook.id })).title;
     };
     expect(await titleAfter("number")).toBe("フランス語 1");
     expect(await titleAfter("date")).toBe(`フランス語 ${toStudyDay(new Date())}`);
@@ -217,9 +236,11 @@ describe("renameNotebook", () => {
   });
 
   it("他人の単語帳や、自分自身のいまの名前とは重なっていても確かめない", async () => {
-    await prisma.notebook.create({
-      data: { title: "ドイツ語", userId: stranger.id, columns: ["見出し語", "意味"] },
-    });
+    await db
+      .insert(notebooks)
+      .values({ title: "ドイツ語", userId: stranger.id, columns: ["見出し語", "意味"] })
+      .returning()
+      .get();
     loginAs(owner);
     expect(await renameNotebook(notebook.id, form({ title: "ドイツ語" }))).toEqual({});
     expect(await renameNotebook(notebook.id, form({ title: "ドイツ語" }))).toEqual({});
@@ -245,10 +266,11 @@ describe("moveCard", () => {
     expect(await moveCard(notebook.id, form({ cardId: a.id, from: "0", insertAt: "3" }))).toEqual(
       {},
     );
-    const ordered = await prisma.card.findMany({
-      where: { notebookId: notebook.id },
-      orderBy: { position: "asc" },
-    });
+    const ordered = await db
+      .select()
+      .from(cards)
+      .where(eq(cards.notebookId, notebook.id))
+      .orderBy(asc(cards.position));
     expect(ordered.map((card) => card.id)).toEqual([b.id, c.id, a.id]);
   });
 
@@ -263,14 +285,16 @@ describe("moveCard", () => {
 
 describe("moveNotebookColumn", () => {
   it("見出し語の列より後ろの列を並べ替える", async () => {
-    await prisma.notebook.update({
-      where: { id: notebook.id },
-      data: { columns: ["見出し語", "意味", "例文", "発音"] },
-    });
+    await db
+      .update(notebooks)
+      .set({ columns: ["見出し語", "意味", "例文", "発音"] })
+      .where(eq(notebooks.id, notebook.id))
+      .returning()
+      .get();
     loginAs(owner);
     // 発音（3番）を、意味（1番）の前へ
     expect(await moveNotebookColumn(notebook.id, form({ from: "3", insertAt: "1" }))).toEqual({});
-    const moved = await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } });
+    const moved = await getRow(notebooks, { id: notebook.id });
     expect(moved.columns).toEqual(["見出し語", "発音", "意味", "例文"]);
   });
 
@@ -301,11 +325,12 @@ describe("updateCards", () => {
       }),
     );
     expect(state).toEqual({});
-    const cards = await prisma.card.findMany({
-      where: { notebookId: notebook.id },
-      orderBy: { position: "asc" },
-    });
-    expect(cards.map((card) => card.data)).toEqual([
+    const saved = await db
+      .select()
+      .from(cards)
+      .where(eq(cards.notebookId, notebook.id))
+      .orderBy(asc(cards.position));
+    expect(saved.map((card) => card.data)).toEqual([
       { head: "chien", rows: [{ 意味: "犬" }] },
       { head: "oiseau", rows: [{ 意味: "鳥" }] },
     ]);
@@ -325,7 +350,7 @@ describe("updateCards", () => {
       }),
     );
     expect(state.error).toBeTruthy();
-    const unchanged = await prisma.card.findMany({ where: { notebookId: notebook.id } });
+    const unchanged = await getRows(cards, { notebookId: notebook.id });
     expect(unchanged.map((card) => (card.data as { head: string }).head)).toEqual(["chat"]);
   });
 });
@@ -333,10 +358,11 @@ describe("updateCards", () => {
 describe("1つの単語に複数の組（多義語）", () => {
   const cardsData = async () =>
     (
-      await prisma.card.findMany({
-        where: { notebookId: notebook.id },
-        orderBy: { position: "asc" },
-      })
+      await db
+        .select()
+        .from(cards)
+        .where(eq(cards.notebookId, notebook.id))
+        .orderBy(asc(cards.position))
     ).map((card) => card.data);
 
   it("表の＋で見出し語を空けて追加すると、いちばん下の単語の新しい組になる", async () => {
@@ -403,29 +429,31 @@ describe("1つの単語に複数の組（多義語）", () => {
       form({ newCardId: "new-1", "card:new-1:head": "", "card:new-1:row:0:意味": "軽い" }),
     );
     expect(state.error).toBeTruthy();
-    expect(await prisma.card.count({ where: { notebookId: notebook.id } })).toBe(0);
+    expect(await countRows(cards, { notebookId: notebook.id })).toBe(0);
   });
 });
 
 describe("My単語帳の一覧のお気に入り・学習済み・並べ替え", () => {
   // owner の単語帳を、一覧に並ぶ順（sortNotebooks）の id で返す
   async function listOrder() {
-    const notebooks = await prisma.notebook.findMany({ where: { userId: owner.id } });
-    return sortNotebooks(notebooks).map((n) => n.title);
+    const owned = await getRows(notebooks, { userId: owner.id });
+    return sortNotebooks(owned).map((n) => n.title);
   }
   async function createOwned(title: string, createdAt: string) {
-    return prisma.notebook.create({
-      data: {
+    return db
+      .insert(notebooks)
+      .values({
         title,
         userId: owner.id,
         columns: ["見出し語", "意味"],
         createdAt: new Date(createdAt),
-      },
-    });
+      })
+      .returning()
+      .get();
   }
 
   it("お気に入りにすると一覧の一番上に並び、外すと元の並びに戻る", async () => {
-    await prisma.notebook.delete({ where: { id: notebook.id } });
+    await db.delete(notebooks).where(eq(notebooks.id, notebook.id));
     const a = await createOwned("A", "2026-01-01");
     await createOwned("B", "2026-02-01");
     loginAs(owner);
@@ -437,7 +465,7 @@ describe("My単語帳の一覧のお気に入り・学習済み・並べ替え",
   });
 
   it("並べ替えると、その順に並び順を振り直す（お気に入りとそれ以外の境目はまたがない）", async () => {
-    await prisma.notebook.delete({ where: { id: notebook.id } });
+    await db.delete(notebooks).where(eq(notebooks.id, notebook.id));
     const a = await createOwned("A", "2026-01-01");
     const b = await createOwned("B", "2026-02-01");
     const c = await createOwned("C", "2026-03-01");
@@ -458,7 +486,7 @@ describe("My単語帳の一覧のお気に入り・学習済み・並べ替え",
   });
 
   it("新しく作った単語帳は、お気に入り以外の一番上に並ぶ", async () => {
-    await prisma.notebook.delete({ where: { id: notebook.id } });
+    await db.delete(notebooks).where(eq(notebooks.id, notebook.id));
     const a = await createOwned("A", "2026-01-01");
     const b = await createOwned("B", "2026-02-01");
     loginAs(owner);
@@ -469,7 +497,7 @@ describe("My単語帳の一覧のお気に入り・学習済み・並べ替え",
   });
 
   it("学習済みにすると一覧の一番下にまとまり、学習中に戻すと元のまとまりへ戻る", async () => {
-    await prisma.notebook.delete({ where: { id: notebook.id } });
+    await db.delete(notebooks).where(eq(notebooks.id, notebook.id));
     const a = await createOwned("A", "2026-01-01");
     await createOwned("B", "2026-02-01");
     const c = await createOwned("C", "2026-03-01");
@@ -502,8 +530,8 @@ describe("deleteNotebook", () => {
     const card = await createCard(notebook.id, "chat");
     loginAs(owner);
     expect(await redirectLocation(() => deleteNotebook(notebook.id))).toBe("/my-notebooks");
-    expect(await prisma.notebook.count({ where: { id: notebook.id } })).toBe(0);
-    expect(await prisma.card.count({ where: { id: card.id } })).toBe(0);
+    expect(await countRows(notebooks, { id: notebook.id })).toBe(0);
+    expect(await countRows(cards, { id: card.id })).toBe(0);
   });
 
   it("共同編集者・無関係なユーザーは削除できない", async () => {
@@ -511,7 +539,7 @@ describe("deleteNotebook", () => {
       loginAs(user);
       await expect(deleteNotebook(notebook.id)).rejects.toThrow();
     }
-    expect(await prisma.notebook.count({ where: { id: notebook.id } })).toBe(1);
+    expect(await countRows(notebooks, { id: notebook.id })).toBe(1);
   });
 });
 
@@ -519,13 +547,9 @@ describe("toggleNotebookPublic", () => {
   it("作成者だけが公開・非公開を切り替えられる", async () => {
     loginAs(owner);
     await toggleNotebookPublic(notebook.id);
-    expect((await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).isPublic).toBe(
-      true,
-    );
+    expect((await getRow(notebooks, { id: notebook.id })).isPublic).toBe(true);
     await toggleNotebookPublic(notebook.id);
-    expect((await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).isPublic).toBe(
-      false,
-    );
+    expect((await getRow(notebooks, { id: notebook.id })).isPublic).toBe(false);
 
     for (const user of [editor, stranger]) {
       loginAs(user);
@@ -543,28 +567,25 @@ describe("updateNotebookCommunitySharing", () => {
         form({ isCommunityShared: "true", allowCommunityEdits: "true" }),
       ),
     ).resolves.toEqual({});
-    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).toMatchObject({
+    expect(await getRow(notebooks, { id: notebook.id })).toMatchObject({
       isCommunityShared: true,
       allowCommunityEdits: true,
     });
 
-    const sharedAt = (await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } }))
-      .communitySharedAt;
+    const sharedAt = (await getRow(notebooks, { id: notebook.id })).communitySharedAt;
     expect(sharedAt).toBeInstanceOf(Date);
 
     await updateNotebookCommunitySharing(
       notebook.id,
       form({ isCommunityShared: "true", allowCommunityEdits: "false" }),
     );
-    expect(
-      (await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).communitySharedAt,
-    ).toEqual(sharedAt);
+    expect((await getRow(notebooks, { id: notebook.id })).communitySharedAt).toEqual(sharedAt);
 
     await updateNotebookCommunitySharing(
       notebook.id,
       form({ isCommunityShared: "false", allowCommunityEdits: "false" }),
     );
-    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).toMatchObject({
+    expect(await getRow(notebooks, { id: notebook.id })).toMatchObject({
       isCommunityShared: false,
       allowCommunityEdits: false,
       communitySharedAt: null,
@@ -579,7 +600,7 @@ describe("updateNotebookCommunitySharing", () => {
         form({ isCommunityShared: "false", allowCommunityEdits: "true" }),
       ),
     ).resolves.toMatchObject({ error: expect.any(String) });
-    expect(await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).toMatchObject({
+    expect(await getRow(notebooks, { id: notebook.id })).toMatchObject({
       isCommunityShared: false,
       allowCommunityEdits: false,
     });
@@ -596,32 +617,6 @@ describe("updateNotebookCommunitySharing", () => {
   });
 });
 
-describe("owner notebook favorite migration", () => {
-  it("作成者自身の全体共有のお気に入りをMy単語帳のお気に入り状態へ引き継ぐ", async () => {
-    const sharedNotebook = await createNotebook(owner.id, { isCommunityShared: true });
-    await prisma.communityNotebookFavorite.createMany({
-      data: [
-        { notebookId: sharedNotebook.id, userId: owner.id },
-        { notebookId: sharedNotebook.id, userId: editor.id },
-      ],
-    });
-
-    await runMigration("20261213110000_backfill_owner_notebook_favorites");
-
-    expect(
-      await prisma.notebook.findUniqueOrThrow({ where: { id: sharedNotebook.id } }),
-    ).toMatchObject({ favorite: true });
-    const favorites = await prisma.communityNotebookFavorite.findMany({
-      where: { notebookId: sharedNotebook.id },
-      select: { userId: true },
-    });
-    expect(favorites).toHaveLength(2);
-    expect(favorites).toEqual(
-      expect.arrayContaining([{ userId: owner.id }, { userId: editor.id }]),
-    );
-  });
-});
-
 describe("createCard", () => {
   it("作成者と共同編集者は単語を末尾に追加できる", async () => {
     loginAs(owner);
@@ -631,25 +626,26 @@ describe("createCard", () => {
     loginAs(editor);
     await createCardAction(notebook.id, form({ head: "chien", "row:0:意味": "犬" }));
 
-    const cards = await prisma.card.findMany({
-      where: { notebookId: notebook.id },
-      orderBy: { position: "asc" },
-    });
-    expect(cards.map((c) => c.position)).toEqual([0, 1]);
-    expect(cards[0].data).toEqual({ head: "chat", rows: [{ 意味: "猫" }] });
+    const saved = await db
+      .select()
+      .from(cards)
+      .where(eq(cards.notebookId, notebook.id))
+      .orderBy(asc(cards.position));
+    expect(saved.map((c) => c.position)).toEqual([0, 1]);
+    expect(saved[0].data).toEqual({ head: "chat", rows: [{ 意味: "猫" }] });
   });
 
   it("見出し語が空ならエラーを返し、追加しない", async () => {
     loginAs(owner);
     const state = await createCardAction(notebook.id, form({ head: " ", "row:0:意味": "猫" }));
     expect(state.error).toBeTruthy();
-    expect(await prisma.card.count({ where: { notebookId: notebook.id } })).toBe(0);
+    expect(await countRows(cards, { notebookId: notebook.id })).toBe(0);
   });
 
   it("無関係なユーザーは追加できない", async () => {
     loginAs(stranger);
     await expect(createCardAction(notebook.id, form({ head: "chat" }))).rejects.toThrow();
-    expect(await prisma.card.count({ where: { notebookId: notebook.id } })).toBe(0);
+    expect(await countRows(cards, { notebookId: notebook.id })).toBe(0);
   });
 });
 
@@ -658,13 +654,13 @@ describe("updateCard / deleteCard", () => {
     const card = await createCard(notebook.id, "chat");
     loginAs(editor);
     await updateCard(card.id, notebook.id, form({ head: "chats", "row:0:意味": "猫たち" }));
-    expect((await prisma.card.findUniqueOrThrow({ where: { id: card.id } })).data).toEqual({
+    expect((await getRow(cards, { id: card.id })).data).toEqual({
       head: "chats",
       rows: [{ 意味: "猫たち" }],
     });
 
     await deleteCard(card.id, notebook.id);
-    expect(await prisma.card.count({ where: { id: card.id } })).toBe(0);
+    expect(await countRows(cards, { id: card.id })).toBe(0);
   });
 
   it("無関係なユーザーは編集・削除できない", async () => {
@@ -672,7 +668,7 @@ describe("updateCard / deleteCard", () => {
     loginAs(stranger);
     await expect(updateCard(card.id, notebook.id, form({ head: "x" }))).rejects.toThrow();
     await expect(deleteCard(card.id, notebook.id)).rejects.toThrow();
-    expect(await prisma.card.count({ where: { id: card.id } })).toBe(1);
+    expect(await countRows(cards, { id: card.id })).toBe(1);
   });
 
   it("自分の単語帳の ID を使って、他人の単語帳のカードを削除・編集することはできない", async () => {
@@ -685,7 +681,7 @@ describe("updateCard / deleteCard", () => {
     await expect(
       updateCard(othersCard.id, notebook.id, form({ head: "hacked" })),
     ).rejects.toThrow();
-    expect((await prisma.card.findUniqueOrThrow({ where: { id: othersCard.id } })).data).toEqual({
+    expect((await getRow(cards, { id: othersCard.id })).data).toEqual({
       head: "secret",
       rows: [{ 意味: "secretの意味" }],
     });
@@ -703,10 +699,7 @@ describe("★(toggleStar / setStarCount)", () => {
     await toggleStar(card.id, notebook.id); // 外す(回数は減らさない)
     await toggleStar(card.id, notebook.id); // もう一度付ける
 
-    const progress = async (userId: string) =>
-      prisma.cardProgress.findUniqueOrThrow({
-        where: { cardId_userId: { cardId: card.id, userId } },
-      });
+    const progress = async (userId: string) => getRow(cardProgress, { cardId: card.id, userId });
     expect(await progress(owner.id)).toMatchObject({ starred: true, starCount: 1 });
     expect(await progress(editor.id)).toMatchObject({ starred: true, starCount: 2 });
   });
@@ -716,21 +709,14 @@ describe("★(toggleStar / setStarCount)", () => {
     loginAs(owner);
     await toggleStar(card.id, notebook.id);
     await setStarCount(card.id, notebook.id, form({ count: "0" }));
-    expect(
-      await prisma.cardProgress.findUniqueOrThrow({
-        where: { cardId_userId: { cardId: card.id, userId: owner.id } },
-      }),
-    ).toMatchObject({ starred: false, starCount: 0 });
+    expect(await getRow(cardProgress, { cardId: card.id, userId: owner.id })).toMatchObject({
+      starred: false,
+      starCount: 0,
+    });
 
     await setStarCount(card.id, notebook.id, form({ count: "-5" }));
     await setStarCount(card.id, notebook.id, form({ count: "abc" }));
-    expect(
-      (
-        await prisma.cardProgress.findUniqueOrThrow({
-          where: { cardId_userId: { cardId: card.id, userId: owner.id } },
-        })
-      ).starCount,
-    ).toBe(0);
+    expect((await getRow(cardProgress, { cardId: card.id, userId: owner.id })).starCount).toBe(0);
   });
 
   it("他人の単語帳のカードには★を付けられない", async () => {
@@ -738,7 +724,7 @@ describe("★(toggleStar / setStarCount)", () => {
     const othersCard = await createCard((await createNotebook(other.id)).id, "secret");
     loginAs(owner);
     await expect(toggleStar(othersCard.id, notebook.id)).rejects.toThrow();
-    expect(await prisma.cardProgress.count({ where: { cardId: othersCard.id } })).toBe(0);
+    expect(await countRows(cardProgress, { cardId: othersCard.id })).toBe(0);
   });
 });
 
@@ -751,17 +737,17 @@ describe("入力の検証", () => {
     expect(await importCardsFromExcel(notebook.id, formData)).toEqual({
       error: EXCEL_UPLOAD_SIZE_ERROR,
     });
-    expect(await prisma.card.count({ where: { notebookId: notebook.id } })).toBe(0);
+    expect(await countRows(cards, { notebookId: notebook.id })).toBe(0);
   });
 
   it("長すぎるタイトルの単語帳は作成しない", async () => {
     loginAs(owner);
-    const before = await prisma.notebook.count({ where: { userId: owner.id } });
+    const before = await countRows(notebooks, { userId: owner.id });
     const state = await createBlankNotebook(
       form({ title: "あ".repeat(NOTEBOOK_TITLE_MAX_LENGTH + 1) }),
     );
     expect(state.error).toBeTruthy();
-    expect(await prisma.notebook.count({ where: { userId: owner.id } })).toBe(before);
+    expect(await countRows(notebooks, { userId: owner.id })).toBe(before);
   });
 
   it("長すぎる見出し語・値のカードは追加・更新しない", async () => {
@@ -776,7 +762,7 @@ describe("入力の検証", () => {
     );
     expect(longHead.error).toBeTruthy();
     expect(longValue.error).toBeTruthy();
-    expect(await prisma.card.count({ where: { notebookId: notebook.id } })).toBe(0);
+    expect(await countRows(cards, { notebookId: notebook.id })).toBe(0);
 
     const card = await createCard(notebook.id, "chat");
     const updated = await updateCard(
@@ -785,7 +771,7 @@ describe("入力の検証", () => {
       form({ head: "chat", "row:0:意味": "あ".repeat(CARD_VALUE_MAX_LENGTH + 1) }),
     );
     expect(updated.error).toBeTruthy();
-    expect((await prisma.card.findUniqueOrThrow({ where: { id: card.id } })).data).toEqual({
+    expect((await getRow(cards, { id: card.id })).data).toEqual({
       head: "chat",
       rows: [{ 意味: "chatの意味" }],
     });
@@ -798,28 +784,21 @@ describe("入力の検証", () => {
       form({ name: "a".repeat(COLUMN_NAME_MAX_LENGTH + 1) }),
     );
     expect(state.error).toBeTruthy();
-    expect(
-      (await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).columns,
-    ).toEqual(["見出し語", "意味"]);
+    expect((await getRow(notebooks, { id: notebook.id })).columns).toEqual(["見出し語", "意味"]);
   });
 
   it("★の回数は上限に丸められる", async () => {
     const card = await createCard(notebook.id, "chat");
     loginAs(owner);
     await setStarCount(card.id, notebook.id, form({ count: "999999999" }));
-    expect(
-      (
-        await prisma.cardProgress.findUniqueOrThrow({
-          where: { cardId_userId: { cardId: card.id, userId: owner.id } },
-        })
-      ).starCount,
-    ).toBe(MAX_STAR_COUNT);
+    expect((await getRow(cardProgress, { cardId: card.id, userId: owner.id })).starCount).toBe(
+      MAX_STAR_COUNT,
+    );
   });
 });
 
 describe("updateNotebookLanguage", () => {
-  const languageOf = async () =>
-    (await prisma.notebook.findUniqueOrThrow({ where: { id: notebook.id } })).language;
+  const languageOf = async () => (await getRow(notebooks, { id: notebook.id })).language;
 
   it("作成者は言語を選べ、空にすると指定なしに戻る", async () => {
     loginAs(owner);

@@ -1,6 +1,16 @@
 import { redirect } from "react-router";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { and, asc, count, desc, eq, inArray, max, min, ne, sql, type SQL } from "drizzle-orm";
+
+import { batch, db } from "@/lib/server/db/index.server";
+import { orThrow, single } from "@/lib/server/db/rows.server";
+import {
+  cardProgress,
+  cards as cardsTable,
+  communityNotebookFavorites,
+  deletedNotebooks,
+  notebooks as notebooksTable,
+} from "@/lib/server/db/schema";
 import { requireUser } from "@/lib/server/session.server";
 import {
   requireNotebookRole,
@@ -36,6 +46,102 @@ import { datedTitle, numberedTitle, type RenameNotebookState } from "@/lib/share
 import { toStudyDay } from "@/lib/shared/study-calendar";
 import type { FormState } from "@/lib/shared/form-state";
 import { recordStudyEvent } from "@/lib/server/study-events.server";
+
+type NotebookColumns = Partial<Record<keyof typeof notebooksTable.$inferSelect, true>>;
+
+function findNotebook<C extends NotebookColumns>(notebookId: string, columns: C) {
+  return db.query.notebooks
+    .findFirst({ where: eq(notebooksTable.id, notebookId), columns })
+    .then(orThrow);
+}
+
+function findOwnNotebook<C extends NotebookColumns>(
+  notebookId: string,
+  userId: string,
+  columns: C,
+) {
+  return db.query.notebooks
+    .findFirst({
+      where: and(eq(notebooksTable.id, notebookId), eq(notebooksTable.userId, userId)),
+      columns,
+    })
+    .then(orThrow);
+}
+
+async function loadColumns(notebookId: string) {
+  return normalizeColumns((await findNotebook(notebookId, { columns: true })).columns);
+}
+
+function updateNotebook(notebookId: string, values: Partial<typeof notebooksTable.$inferInsert>) {
+  return db.update(notebooksTable).set(values).where(eq(notebooksTable.id, notebookId));
+}
+
+// まだカードが無ければ -1
+async function maxCardPosition(notebookId: string) {
+  const [row] = await db
+    .select({ position: max(cardsTable.position) })
+    .from(cardsTable)
+    .where(eq(cardsTable.notebookId, notebookId));
+  return row?.position ?? -1;
+}
+
+// 一覧のお気に入り以外（学習済みも除く）の一番上の並び順。単語帳が無ければ 1
+async function topListPosition(userId: string) {
+  const [row] = await db
+    .select({ position: min(notebooksTable.listPosition) })
+    .from(notebooksTable)
+    .where(
+      and(
+        eq(notebooksTable.userId, userId),
+        eq(notebooksTable.favorite, false),
+        eq(notebooksTable.studied, false),
+      ),
+    );
+  return row?.position ?? 1;
+}
+
+// 全体共有のお気に入りを付ける・外す。作成者は単語帳のお気に入りと揃え、共有中でお気に入りのときだけ残す
+export function setCommunityFavorite(notebookId: string, userId: string, keep: boolean) {
+  return keep
+    ? db
+        .insert(communityNotebookFavorites)
+        .values({ notebookId, userId })
+        .onConflictDoNothing({
+          target: [communityNotebookFavorites.notebookId, communityNotebookFavorites.userId],
+        })
+    : db
+        .delete(communityNotebookFavorites)
+        .where(
+          and(
+            eq(communityNotebookFavorites.notebookId, notebookId),
+            eq(communityNotebookFavorites.userId, userId),
+          ),
+        );
+}
+
+async function requireCard(cardId: string, notebookId: string) {
+  orThrow(
+    await db.query.cards.findFirst({
+      where: and(eq(cardsTable.id, cardId), eq(cardsTable.notebookId, notebookId)),
+      columns: { id: true },
+    }),
+  );
+}
+
+function upsertCardProgress(
+  values: typeof cardProgress.$inferInsert,
+  set: Partial<Record<"starred", boolean> & Record<"starCount" | "viewCount", number | SQL>>,
+) {
+  return db
+    .insert(cardProgress)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [cardProgress.cardId, cardProgress.userId],
+      set: { ...set, updatedAt: new Date() },
+    });
+}
+
+const COPY_CHUNK_SIZE = 500;
 
 // フォームの `row:0:列名`, `row:1:列名`, ... という連番の入力欄を、存在する分だけ読み取って組にする
 // （入力欄は必ず0番から連番で置く）。同じ連番内の列同士は同じ組（Excelの1行に相当）として対応付けられる。
@@ -107,11 +213,7 @@ export async function importCardsFromExcel(
     return { error: EXCEL_UPLOAD_SIZE_ERROR };
   }
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { columns: true },
-  });
-  const existingColumns = normalizeColumns(notebook.columns);
+  const existingColumns = await loadColumns(notebookId);
 
   // Excelを解析（1行目=列名、2行目以降=単語データに変換）。
   // 解析に失敗した場合はエラーメッセージをフォームに戻す（それ以外の例外は再送出）
@@ -130,16 +232,12 @@ export async function importCardsFromExcel(
   const newColumns = mergeImportedColumns(existingColumns, parsed.columns);
 
   // 追加するカードは既存カードの最大positionの続きから採番する
-  const last = await prisma.card.aggregate({
-    where: { notebookId },
-    _max: { position: true },
-  });
-  let nextPosition = (last._max.position ?? -1) + 1;
+  let nextPosition = (await maxCardPosition(notebookId)) + 1;
 
-  await prisma.$transaction([
-    prisma.notebook.update({ where: { id: notebookId }, data: { columns: newColumns } }),
+  await batch([
+    db.update(notebooksTable).set({ columns: newColumns }).where(eq(notebooksTable.id, notebookId)),
     ...parsed.rows.map((data) =>
-      prisma.card.create({ data: { notebookId, data, position: nextPosition++ } }),
+      db.insert(cardsTable).values({ notebookId, data, position: nextPosition++ }),
     ),
   ]);
 
@@ -159,18 +257,16 @@ export async function createBlankNotebook(formData: FormData): Promise<FormState
   }
 
   // 新しい単語帳は、一覧のお気に入り以外（学習済みも除く）の一番上に並べる（並び順を、いまの一番上より1つ小さくする）
-  const top = await prisma.notebook.aggregate({
-    where: { userId: user.id, favorite: false, studied: false },
-    _min: { listPosition: true },
-  });
-  const notebook = await prisma.notebook.create({
-    data: {
+  const notebook = await db
+    .insert(notebooksTable)
+    .values({
       title: title.data,
       userId: user.id,
       columns: [DEFAULT_HEAD_COLUMN, "意味"],
-      listPosition: (top._min.listPosition ?? 1) - 1,
-    },
-  });
+      listPosition: (await topListPosition(user.id)) - 1,
+    })
+    .returning({ id: notebooksTable.id })
+    .get();
 
   // ?new=1 で開くと、単語帳のページはタイトルを入力できる状態で始まる（NotebookTitle）。
   // ホームの「Excelから取り込む」（then=import）から作ったときは ?import=1 も付け、取り込み欄を開いた状態で始める
@@ -181,9 +277,9 @@ export async function createBlankNotebook(formData: FormData): Promise<FormState
 // 共有元を変更せず、ログインユーザーの単語帳として複製する
 export async function copySharedNotebook(notebookId: string): Promise<never> {
   const user = await requireUser();
-  const source = await prisma.notebook.findUnique({
-    where: { id: notebookId },
-    include: { cards: { orderBy: { position: "asc" } } },
+  const source = await db.query.notebooks.findFirst({
+    where: eq(notebooksTable.id, notebookId),
+    with: { cards: { orderBy: asc(cardsTable.position) } },
   });
   if (!source) notFound();
   await requireNotebookShareAccess(source);
@@ -191,38 +287,43 @@ export async function copySharedNotebook(notebookId: string): Promise<never> {
   const copySuffix = "（コピー）";
   const copyBase = `${source.title.slice(0, NOTEBOOK_TITLE_MAX_LENGTH - copySuffix.length)}${copySuffix}`;
   const [existingTitles, top] = await Promise.all([
-    prisma.notebook.findMany({
-      where: { userId: user.id },
-      select: { title: true },
-    }),
-    prisma.notebook.aggregate({
-      where: { userId: user.id, favorite: false, studied: false },
-      _min: { listPosition: true },
-    }),
+    db
+      .select({ title: notebooksTable.title })
+      .from(notebooksTable)
+      .where(eq(notebooksTable.userId, user.id)),
+    topListPosition(user.id),
   ]);
   const existing = existingTitles.map((notebook) => notebook.title);
   const title = existing.includes(copyBase) ? numberedTitle(copyBase, existing) : copyBase;
-  const copy = await prisma.notebook.create({
-    data: {
-      title,
-      columns: normalizeColumns(source.columns),
-      language: source.language,
-      userId: user.id,
-      isPublic: false,
-      isCommunityShared: false,
-      communitySharedAt: null,
-      allowCommunityEdits: false,
-      favorite: false,
-      studied: false,
-      listPosition: (top._min.listPosition ?? 1) - 1,
-      cards: {
-        create: source.cards.map((card) => ({
+  const copy = await db.transaction(async (tx) => {
+    const created = await tx
+      .insert(notebooksTable)
+      .values({
+        title,
+        columns: normalizeColumns(source.columns),
+        language: source.language,
+        userId: user.id,
+        isPublic: false,
+        isCommunityShared: false,
+        communitySharedAt: null,
+        allowCommunityEdits: false,
+        favorite: false,
+        studied: false,
+        listPosition: top - 1,
+      })
+      .returning({ id: notebooksTable.id })
+      .get();
+    // SQLite limits the number of bound parameters per statement, so insert large notebooks in chunks
+    for (let start = 0; start < source.cards.length; start += COPY_CHUNK_SIZE) {
+      await tx.insert(cardsTable).values(
+        source.cards.slice(start, start + COPY_CHUNK_SIZE).map((card) => ({
+          notebookId: created.id,
           data: normalizeCardData(card.data),
           position: card.position,
         })),
-      },
-    },
-    select: { id: true },
+      );
+    }
+    return created;
   });
 
   throw redirect(`/my-notebooks/${copy.id}`);
@@ -242,10 +343,10 @@ export async function renameNotebook(
   const choice = parseDuplicateChoice(formData.get("onDuplicate"));
   if (!choice.success) return { error: choice.error };
 
-  const others = await prisma.notebook.findMany({
-    where: { userId: user.id, id: { not: notebookId } },
-    select: { title: true },
-  });
+  const others = await db
+    .select({ title: notebooksTable.title })
+    .from(notebooksTable)
+    .where(and(eq(notebooksTable.userId, user.id), ne(notebooksTable.id, notebookId)));
   const existing = others.map((other) => other.title);
   let newTitle = title.data;
   if (existing.includes(title.data)) {
@@ -259,7 +360,7 @@ export async function renameNotebook(
     if (choice.data === "date") newTitle = dated;
   }
 
-  await prisma.notebook.update({ where: { id: notebookId }, data: { title: newTitle } });
+  await updateNotebook(notebookId, { title: newTitle });
   return {};
 }
 
@@ -272,7 +373,7 @@ export async function updateNotebookLanguage(
   await requireNotebookRole(notebookId, user.id, "owner");
   const language = parseNotebookLanguage(formData.get("language"));
   if (!language.success) return { error: language.error };
-  await prisma.notebook.update({ where: { id: notebookId }, data: { language: language.data } });
+  await updateNotebook(notebookId, { language: language.data });
   return {};
 }
 
@@ -280,25 +381,14 @@ export async function updateNotebookLanguage(
 export async function toggleNotebookFavorite(notebookId: string): Promise<FormState> {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "owner");
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { favorite: true, isCommunityShared: true },
-  });
+  const notebook = await findNotebook(notebookId, { favorite: true, isCommunityShared: true });
   const isFavorite = !notebook.favorite;
-  await prisma.$transaction([
-    prisma.notebook.update({
-      where: { id: notebookId },
-      data: { favorite: isFavorite },
-    }),
-    notebook.isCommunityShared && isFavorite
-      ? prisma.communityNotebookFavorite.upsert({
-          where: { notebookId_userId: { notebookId, userId: user.id } },
-          create: { notebookId, userId: user.id },
-          update: {},
-        })
-      : prisma.communityNotebookFavorite.deleteMany({
-          where: { notebookId, userId: user.id },
-        }),
+  await batch([
+    db
+      .update(notebooksTable)
+      .set({ favorite: isFavorite })
+      .where(eq(notebooksTable.id, notebookId)),
+    setCommunityFavorite(notebookId, user.id, notebook.isCommunityShared && isFavorite),
   ]);
   return {};
 }
@@ -310,10 +400,16 @@ export async function toggleNotebookFavorite(notebookId: string): Promise<FormSt
 export async function moveNotebook(formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const notebooks = sortNotebooks(
-    await prisma.notebook.findMany({
-      where: { userId: user.id },
-      select: { id: true, favorite: true, studied: true, listPosition: true, createdAt: true },
-    }),
+    await db
+      .select({
+        id: notebooksTable.id,
+        favorite: notebooksTable.favorite,
+        studied: notebooksTable.studied,
+        listPosition: notebooksTable.listPosition,
+        createdAt: notebooksTable.createdAt,
+      })
+      .from(notebooksTable)
+      .where(eq(notebooksTable.userId, user.id)),
   );
   const ids = notebooks.map((notebook) => notebook.id);
   const from = ids.indexOf(String(formData.get("notebookId") ?? ""));
@@ -326,15 +422,15 @@ export async function moveNotebook(formData: FormData): Promise<FormState> {
   const insertAt = clampToGroup(notebooks.map(notebookGroup), from, before);
 
   const ordered = moveToInsertionPoint(notebooks, from, insertAt);
-  await prisma.$transaction(
+  await batch(
     ordered
       .map((notebook, position) => ({ ...notebook, newPosition: position }))
       .filter((notebook) => notebook.listPosition !== notebook.newPosition)
       .map((notebook) =>
-        prisma.notebook.update({
-          where: { id: notebook.id },
-          data: { listPosition: notebook.newPosition },
-        }),
+        db
+          .update(notebooksTable)
+          .set({ listPosition: notebook.newPosition })
+          .where(eq(notebooksTable.id, notebook.id)),
       ),
   );
   return {};
@@ -344,14 +440,8 @@ export async function moveNotebook(formData: FormData): Promise<FormState> {
 export async function toggleNotebookStudied(notebookId: string): Promise<FormState> {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "owner");
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { studied: true },
-  });
-  await prisma.notebook.update({
-    where: { id: notebookId },
-    data: { studied: !notebook.studied },
-  });
+  const notebook = await findNotebook(notebookId, { studied: true });
+  await updateNotebook(notebookId, { studied: !notebook.studied });
   return {};
 }
 
@@ -362,17 +452,18 @@ export async function deleteNotebook(notebookId: string) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "owner");
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId, userId: user.id },
-    select: { title: true },
-  });
-  await prisma.$transaction([
-    prisma.deletedNotebook.upsert({
-      where: { id: notebookId },
-      create: { id: notebookId, title: notebook.title },
-      update: { title: notebook.title, deletedAt: new Date() },
-    }),
-    prisma.notebook.delete({ where: { id: notebookId, userId: user.id } }),
+  const notebook = await findOwnNotebook(notebookId, user.id, { title: true });
+  await batch([
+    db
+      .insert(deletedNotebooks)
+      .values({ id: notebookId, title: notebook.title })
+      .onConflictDoUpdate({
+        target: deletedNotebooks.id,
+        set: { title: notebook.title, deletedAt: new Date() },
+      }),
+    db
+      .delete(notebooksTable)
+      .where(and(eq(notebooksTable.id, notebookId), eq(notebooksTable.userId, user.id))),
   ]);
   throw redirect("/my-notebooks");
 }
@@ -382,28 +473,24 @@ export async function createCard(notebookId: string, formData: FormData): Promis
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { columns: true },
-  });
-  const columns = normalizeColumns(notebook.columns);
+  const columns = await loadColumns(notebookId);
 
   // 見出し語を空けて入力したら、いちばん下の単語の新しい組として足す（多義語を1つの単語にまとめる）
   if (hasBlankHead(formData)) {
     const parsedRows = readCardRows(columns, formData);
     if ("error" in parsedRows) return { error: parsedRows.error };
     const values = parsedRows.rows.filter((row) => Object.keys(row).length > 0);
-    const lastCard = await prisma.card.findFirst({
-      where: { notebookId },
-      orderBy: { position: "desc" },
-      select: { id: true, data: true },
+    const lastCard = await db.query.cards.findFirst({
+      where: eq(cardsTable.notebookId, notebookId),
+      orderBy: desc(cardsTable.position),
+      columns: { id: true, data: true },
     });
     if (values.length === 0 || !lastCard) return { error: NO_WORD_ABOVE_ERROR };
     const current = normalizeCardData(lastCard.data);
-    await prisma.card.update({
-      where: { id: lastCard.id },
-      data: { data: { ...current, rows: compactRows([...current.rows, ...values]) } },
-    });
+    await db
+      .update(cardsTable)
+      .set({ data: { ...current, rows: compactRows([...current.rows, ...values]) } })
+      .where(eq(cardsTable.id, lastCard.id));
     return { added: current.head };
   }
 
@@ -414,15 +501,10 @@ export async function createCard(notebookId: string, formData: FormData): Promis
   const data = parsed.data;
 
   // 新規カードは常に末尾に追加する。既存カードの最大positionを調べ、+1した値を採番する。
-  // カードが1件も無ければ _max.position は null になるので -1 を基点として扱う（結果0番になる）
-  const last = await prisma.card.aggregate({
-    where: { notebookId },
-    _max: { position: true },
-  });
-
-  await prisma.card.create({
-    data: { notebookId, data, position: (last._max.position ?? -1) + 1 },
-  });
+  // カードが1件も無ければ -1 を基点として扱う（結果0番になる）
+  await db
+    .insert(cardsTable)
+    .values({ notebookId, data, position: (await maxCardPosition(notebookId)) + 1 });
 
   return { added: data.head };
 }
@@ -436,21 +518,20 @@ export async function updateCard(
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { columns: true },
-  });
-  const columns = normalizeColumns(notebook.columns);
+  const columns = await loadColumns(notebookId);
   const parsed = readCardData(columns, formData);
   if ("error" in parsed) {
     return { error: parsed.error };
   }
   const data = parsed.data;
 
-  await prisma.card.update({
-    where: { id: cardId, notebookId },
-    data: { data },
-  });
+  single(
+    await db
+      .update(cardsTable)
+      .set({ data })
+      .where(and(eq(cardsTable.id, cardId), eq(cardsTable.notebookId, notebookId)))
+      .returning({ id: cardsTable.id }),
+  );
 
   return {};
 }
@@ -463,11 +544,7 @@ export async function updateCards(notebookId: string, formData: FormData): Promi
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { columns: true },
-  });
-  const columns = normalizeColumns(notebook.columns);
+  const columns = await loadColumns(notebookId);
   const cardIds = [...new Set(formData.getAll("cardId").map(String))];
 
   const updates: { id: string; data: CardData }[] = [];
@@ -499,21 +576,30 @@ export async function updateCards(notebookId: string, formData: FormData): Promi
   }
 
   // この単語帳の単語だけを更新する（他の単語帳の単語のidが送られてきても書き換えない）
-  const owned = await prisma.card.count({ where: { notebookId, id: { in: cardIds } } });
+  const [{ owned }] = await db
+    .select({ owned: count() })
+    .from(cardsTable)
+    .where(and(eq(cardsTable.notebookId, notebookId), inArray(cardsTable.id, cardIds)));
   if (owned !== cardIds.length) {
     return { error: "保存できない単語が含まれています。ページを再読み込みしてください。" };
   }
   // 新しい単語は、いまの単語の後ろに並べる
-  const last = await prisma.card.aggregate({ where: { notebookId }, _max: { position: true } });
-  const nextPosition = (last._max.position ?? -1) + 1;
-  await prisma.$transaction([
-    ...updates.map(({ id, data }) =>
-      prisma.card.update({ where: { id, notebookId }, data: { data } }),
-    ),
-    ...newCards.map((data, index) =>
-      prisma.card.create({ data: { notebookId, data, position: nextPosition + index } }),
-    ),
-  ]);
+  const nextPosition = (await maxCardPosition(notebookId)) + 1;
+  // 保存中に別の操作で単語が消えていたら、全部を取り消す（一部だけ保存しない）
+  await db.transaction(async (tx) => {
+    for (const { id, data } of updates) {
+      single(
+        await tx
+          .update(cardsTable)
+          .set({ data })
+          .where(and(eq(cardsTable.id, id), eq(cardsTable.notebookId, notebookId)))
+          .returning({ id: cardsTable.id }),
+      );
+    }
+    for (const [index, data] of newCards.entries()) {
+      await tx.insert(cardsTable).values({ notebookId, data, position: nextPosition + index });
+    }
+  });
 
   return {};
 }
@@ -525,16 +611,16 @@ async function migrateAllCards(
   newColumns: string[],
   transform: (data: CardData) => CardData,
 ) {
-  const cards = await prisma.card.findMany({
-    where: { notebookId },
-    select: { id: true, data: true },
-  });
+  const cards = await db
+    .select({ id: cardsTable.id, data: cardsTable.data })
+    .from(cardsTable)
+    .where(eq(cardsTable.notebookId, notebookId));
 
-  await prisma.$transaction([
-    prisma.notebook.update({ where: { id: notebookId }, data: { columns: newColumns } }),
+  await batch([
+    db.update(notebooksTable).set({ columns: newColumns }).where(eq(notebooksTable.id, notebookId)),
     ...cards.map((card) => {
       const data = transform(normalizeCardData(card.data));
-      return prisma.card.update({ where: { id: card.id }, data: { data } });
+      return db.update(cardsTable).set({ data }).where(eq(cardsTable.id, card.id));
     }),
   ]);
 }
@@ -555,20 +641,13 @@ export async function addNotebookColumn(
   }
   const name = parsedName.data;
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { columns: true },
-  });
-  const columns = normalizeColumns(notebook.columns);
+  const columns = await loadColumns(notebookId);
 
   if (columns.includes(name)) {
     return { error: "同じ名前の列がすでにあります。" };
   }
 
-  await prisma.notebook.update({
-    where: { id: notebookId },
-    data: { columns: [...columns, name] },
-  });
+  await updateNotebook(notebookId, { columns: [...columns, name] });
 
   return {};
 }
@@ -590,11 +669,7 @@ export async function renameNotebookColumn(
   }
   const newName = parsedName.data;
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { columns: true },
-  });
-  const columns = normalizeColumns(notebook.columns);
+  const columns = await loadColumns(notebookId);
   const oldName = columns[columnIndex];
 
   if (oldName === undefined) {
@@ -611,7 +686,7 @@ export async function renameNotebookColumn(
 
   if (columnIndex === 0) {
     // 見出し語列はラベルの変更のみ（card.data.headはキーではなく固定フィールドのため移行不要）
-    await prisma.notebook.update({ where: { id: notebookId }, data: { columns: newColumns } });
+    await updateNotebook(notebookId, { columns: newColumns });
   } else {
     await migrateAllCards(notebookId, newColumns, (data) => {
       const rows = data.rows.map((row) => {
@@ -640,19 +715,12 @@ export async function moveNotebookColumn(
   if (!move.success) return { error: move.error };
   const { from, insertAt } = move.data;
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { columns: true },
-  });
-  const columns = normalizeColumns(notebook.columns);
+  const columns = await loadColumns(notebookId);
   if (from < 1 || from >= columns.length || insertAt < 1 || insertAt > columns.length) {
     return { error: "並べ替えの位置が正しくありません。" };
   }
 
-  await prisma.notebook.update({
-    where: { id: notebookId },
-    data: { columns: moveToInsertionPoint(columns, from, insertAt) },
-  });
+  await updateNotebook(notebookId, { columns: moveToInsertionPoint(columns, from, insertAt) });
   return {};
 }
 
@@ -660,11 +728,7 @@ export async function deleteNotebookColumn(notebookId: string, columnIndex: numb
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { columns: true },
-  });
-  const columns = normalizeColumns(notebook.columns);
+  const columns = await loadColumns(notebookId);
   const name = columns[columnIndex];
 
   // 見出し語列（0番目）は削除不可。存在しない列指定は何もしない
@@ -692,22 +756,22 @@ export async function moveCard(notebookId: string, formData: FormData): Promise<
   if (!move.success) return { error: move.error };
   const { from, insertAt } = move.data;
 
-  const cards = await prisma.card.findMany({
-    where: { notebookId },
-    orderBy: { position: "asc" },
-    select: { id: true, position: true },
-  });
+  const cards = await db
+    .select({ id: cardsTable.id, position: cardsTable.position })
+    .from(cardsTable)
+    .where(eq(cardsTable.notebookId, notebookId))
+    .orderBy(asc(cardsTable.position));
   if (cards[from]?.id !== formData.get("cardId") || insertAt > cards.length) {
     return { error: "単語の並びが変わっています。ページを再読み込みしてください。" };
   }
 
   const ordered = moveToInsertionPoint(cards, from, insertAt);
-  await prisma.$transaction(
+  await batch(
     ordered
       .map((card, position) => ({ ...card, newPosition: position }))
       .filter((card) => card.position !== card.newPosition)
       .map((card) =>
-        prisma.card.update({ where: { id: card.id }, data: { position: card.newPosition } }),
+        db.update(cardsTable).set({ position: card.newPosition }).where(eq(cardsTable.id, card.id)),
       ),
   );
   return {};
@@ -717,7 +781,12 @@ export async function deleteCard(cardId: string, notebookId: string) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
 
-  await prisma.card.delete({ where: { id: cardId, notebookId } });
+  single(
+    await db
+      .delete(cardsTable)
+      .where(and(eq(cardsTable.id, cardId), eq(cardsTable.notebookId, notebookId)))
+      .returning({ id: cardsTable.id }),
+  );
 }
 
 // 単語帳の公開・非公開を切り替える。公開中は /share/[notebookId] からログイン無しで閲覧できる。作成者のみ実行可能
@@ -725,15 +794,8 @@ export async function toggleNotebookPublic(notebookId: string) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "owner");
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId, userId: user.id },
-    select: { isPublic: true },
-  });
-
-  await prisma.notebook.update({
-    where: { id: notebookId },
-    data: { isPublic: !notebook.isPublic },
-  });
+  const notebook = await findOwnNotebook(notebookId, user.id, { isPublic: true });
+  await updateNotebook(notebookId, { isPublic: !notebook.isPublic });
 }
 
 // 全体共有の掲載と、ログインユーザーへの編集許可を作成者が設定する
@@ -750,9 +812,10 @@ export async function updateNotebookCommunitySharing(
   });
   if (!settings.success) return { error: settings.error };
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId, userId: user.id },
-    select: { isCommunityShared: true, communitySharedAt: true, favorite: true },
+  const notebook = await findOwnNotebook(notebookId, user.id, {
+    isCommunityShared: true,
+    communitySharedAt: true,
+    favorite: true,
   });
   const communitySharedAt = settings.data.isCommunityShared
     ? notebook.isCommunityShared && notebook.communitySharedAt
@@ -760,20 +823,12 @@ export async function updateNotebookCommunitySharing(
       : new Date()
     : null;
 
-  await prisma.$transaction([
-    prisma.notebook.update({
-      where: { id: notebookId, userId: user.id },
-      data: { ...settings.data, communitySharedAt },
-    }),
-    settings.data.isCommunityShared && notebook.favorite
-      ? prisma.communityNotebookFavorite.upsert({
-          where: { notebookId_userId: { notebookId, userId: user.id } },
-          create: { notebookId, userId: user.id },
-          update: {},
-        })
-      : prisma.communityNotebookFavorite.deleteMany({
-          where: { notebookId, userId: user.id },
-        }),
+  await batch([
+    db
+      .update(notebooksTable)
+      .set({ ...settings.data, communitySharedAt })
+      .where(and(eq(notebooksTable.id, notebookId), eq(notebooksTable.userId, user.id))),
+    setCommunityFavorite(notebookId, user.id, settings.data.isCommunityShared && notebook.favorite),
   ]);
   return {};
 }
@@ -783,19 +838,18 @@ export async function updateNotebookCommunitySharing(
 export async function toggleStar(cardId: string, notebookId: string) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
-  await prisma.card.findUniqueOrThrow({ where: { id: cardId, notebookId }, select: { id: true } });
+  await requireCard(cardId, notebookId);
 
-  const progress = await prisma.cardProgress.findUnique({
-    where: { cardId_userId: { cardId, userId: user.id } },
-    select: { starred: true },
+  const progress = await db.query.cardProgress.findFirst({
+    where: and(eq(cardProgress.cardId, cardId), eq(cardProgress.userId, user.id)),
+    columns: { starred: true },
   });
   const starred = progress?.starred ?? false;
 
-  await prisma.cardProgress.upsert({
-    where: { cardId_userId: { cardId, userId: user.id } },
-    update: starred ? { starred: false } : { starred: true, starCount: { increment: 1 } },
-    create: { cardId, userId: user.id, starred: true, starCount: 1 },
-  });
+  await upsertCardProgress(
+    { cardId, userId: user.id, starred: true, starCount: 1 },
+    starred ? { starred: false } : { starred: true, starCount: sql`${cardProgress.starCount} + 1` },
+  );
 
   // 通常の暗記学習（全件）は並び順・件数が変わらないので再検証してよい
   // 復習モード（★のみ）は外した瞬間にカードが抜けて表示中のインデックスがずれるため、セッション中は再検証せず、次回開いたときのDB取得だけに反映させる
@@ -806,13 +860,12 @@ export async function toggleStar(cardId: string, notebookId: string) {
 export async function addStar(cardId: string, notebookId: string) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
-  await prisma.card.findUniqueOrThrow({ where: { id: cardId, notebookId }, select: { id: true } });
+  await requireCard(cardId, notebookId);
 
-  await prisma.cardProgress.upsert({
-    where: { cardId_userId: { cardId, userId: user.id } },
-    update: { starred: true, starCount: { increment: 1 } },
-    create: { cardId, userId: user.id, starred: true, starCount: 1 },
-  });
+  await upsertCardProgress(
+    { cardId, userId: user.id, starred: true, starCount: 1 },
+    { starred: true, starCount: sql`${cardProgress.starCount} + 1` },
+  );
 }
 
 // 誤ってクリックした場合などに、★の回数を手動で書き換える
@@ -820,28 +873,26 @@ export async function addStar(cardId: string, notebookId: string) {
 export async function setStarCount(cardId: string, notebookId: string, formData: FormData) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
-  await prisma.card.findUniqueOrThrow({ where: { id: cardId, notebookId }, select: { id: true } });
+  await requireCard(cardId, notebookId);
 
-  const count = parseStarCount(formData.get("count"));
+  const starCount = parseStarCount(formData.get("count"));
 
-  await prisma.cardProgress.upsert({
-    where: { cardId_userId: { cardId, userId: user.id } },
-    update: count === 0 ? { starCount: 0, starred: false } : { starCount: count },
-    create: { cardId, userId: user.id, starCount: count },
-  });
+  await upsertCardProgress(
+    { cardId, userId: user.id, starCount },
+    starCount === 0 ? { starCount: 0, starred: false } : { starCount },
+  );
 }
 
 // ★の回数・付け外し状態をまとめて未使用の状態（0・未付与）に戻す
 export async function resetStar(cardId: string, notebookId: string) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
-  await prisma.card.findUniqueOrThrow({ where: { id: cardId, notebookId }, select: { id: true } });
+  await requireCard(cardId, notebookId);
 
-  await prisma.cardProgress.upsert({
-    where: { cardId_userId: { cardId, userId: user.id } },
-    update: { starCount: 0, starred: false },
-    create: { cardId, userId: user.id, starCount: 0, starred: false },
-  });
+  await upsertCardProgress(
+    { cardId, userId: user.id, starCount: 0, starred: false },
+    { starCount: 0, starred: false },
+  );
 }
 
 // 単語帳内の全カードの★（回数・付け外し状態）を一括でリセットする（自分の進捗のみ）
@@ -849,10 +900,21 @@ export async function resetAllStars(notebookId: string) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
 
-  await prisma.cardProgress.updateMany({
-    where: { userId: user.id, card: { notebookId } },
-    data: { starCount: 0, starred: false },
-  });
+  await db
+    .update(cardProgress)
+    .set({ starCount: 0, starred: false })
+    .where(
+      and(
+        eq(cardProgress.userId, user.id),
+        inArray(
+          cardProgress.cardId,
+          db
+            .select({ id: cardsTable.id })
+            .from(cardsTable)
+            .where(eq(cardsTable.notebookId, notebookId)),
+        ),
+      ),
+    );
 }
 
 // 暗記学習モード（/study, /review）でカードが1枚表示されるたびに呼び、表示回数を+1する
@@ -865,13 +927,12 @@ export async function incrementViewCount(
 ) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
-  await prisma.card.findUniqueOrThrow({ where: { id: cardId, notebookId }, select: { id: true } });
+  await requireCard(cardId, notebookId);
 
-  await prisma.cardProgress.upsert({
-    where: { cardId_userId: { cardId, userId: user.id } },
-    update: { viewCount: { increment: 1 } },
-    create: { cardId, userId: user.id, viewCount: 1 },
-  });
+  await upsertCardProgress(
+    { cardId, userId: user.id, viewCount: 1 },
+    { viewCount: sql`${cardProgress.viewCount} + 1` },
+  );
   await recordStudyEvent(user.id, {
     eventType: mode === "review" ? "card_review" : "card_study",
     itemId: cardId,
@@ -883,7 +944,7 @@ export async function incrementViewCount(
 export async function recordCardQuizAnswer(cardId: string, notebookId: string) {
   const user = await requireUser();
   await requireNotebookRole(notebookId, user.id, "member");
-  await prisma.card.findUniqueOrThrow({ where: { id: cardId, notebookId }, select: { id: true } });
+  await requireCard(cardId, notebookId);
 
   await recordStudyEvent(user.id, { eventType: "card_quiz", itemId: cardId, deckId: notebookId });
 }

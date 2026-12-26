@@ -1,7 +1,7 @@
 import { redirect } from "react-router";
 import { notFound } from "@/lib/server/http.server";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { findNotebookWithCards } from "@/lib/server/notebook-queries.server";
 import { requireNotebookShareAccess } from "@/lib/server/notebook-access.server";
 import PublicStudyDeck from "./PublicStudyDeck";
 import { normalizeCardData } from "@/lib/shared/card-data";
@@ -11,10 +11,7 @@ import type { Route } from "./+types/route";
 export async function loader({ params }: Route.LoaderArgs) {
   const { notebookId } = params;
 
-  const notebook = await prisma.notebook.findUnique({
-    where: { id: notebookId },
-    include: { cards: { orderBy: { position: "asc" } } },
-  });
+  const notebook = await findNotebookWithCards(notebookId);
 
   if (!notebook) {
     notFound();

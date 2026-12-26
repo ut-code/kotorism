@@ -18,13 +18,7 @@ export default defineConfig({
     categories: {
       correctness: "error",
     },
-    ignorePatterns: [
-      ".react-router/**",
-      "build/**",
-      "app/generated/**",
-      ".worktree/**",
-      ".worktrees/**",
-    ],
+    ignorePatterns: [".react-router/**", "build/**", ".worktree/**", ".worktrees/**"],
     jsPlugins: [
       {
         name: "vite-plus",

@@ -1,7 +1,15 @@
 import Link from "@/components/Link";
 import PageTitle, { PAGE_MAIN_CLASS } from "@/components/PageTitle";
 import NotebookFavoriteButton from "@/components/my-notebooks/NotebookFavoriteButton";
-import { prisma } from "@/lib/server/prisma.server";
+import { and, eq, ne } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import {
+  communityNotebookFavorites,
+  notebooks as notebooksTable,
+  users,
+} from "@/lib/server/db/schema";
+import { cardCount } from "@/lib/server/notebook-queries.server";
 import { requireUser } from "@/lib/server/session.server";
 import {
   NOTEBOOK_LANGUAGE_LABELS,
@@ -9,39 +17,34 @@ import {
 } from "@/lib/shared/notebook-language";
 import type { Route } from "./+types/route";
 
+const listColumns = {
+  id: notebooksTable.id,
+  title: notebooksTable.title,
+  language: notebooksTable.language,
+  isCommunityShared: notebooksTable.isCommunityShared,
+  allowCommunityEdits: notebooksTable.allowCommunityEdits,
+  cardCount,
+};
+
 export async function loader() {
   const user = await requireUser();
   const [ownFavorites, communityFavorites] = await Promise.all([
-    prisma.notebook.findMany({
-      where: { userId: user.id, favorite: true },
-      select: {
-        id: true,
-        title: true,
-        language: true,
-        isCommunityShared: true,
-        allowCommunityEdits: true,
-        _count: { select: { cards: true } },
-      },
-    }),
-    prisma.communityNotebookFavorite.findMany({
-      where: {
-        userId: user.id,
-        notebook: { isCommunityShared: true, userId: { not: user.id } },
-      },
-      select: {
-        notebook: {
-          select: {
-            id: true,
-            title: true,
-            language: true,
-            isCommunityShared: true,
-            allowCommunityEdits: true,
-            user: { select: { name: true } },
-            _count: { select: { cards: true } },
-          },
-        },
-      },
-    }),
+    db
+      .select(listColumns)
+      .from(notebooksTable)
+      .where(and(eq(notebooksTable.userId, user.id), eq(notebooksTable.favorite, true))),
+    db
+      .select({ ...listColumns, ownerName: users.name })
+      .from(communityNotebookFavorites)
+      .innerJoin(notebooksTable, eq(notebooksTable.id, communityNotebookFavorites.notebookId))
+      .innerJoin(users, eq(users.id, notebooksTable.userId))
+      .where(
+        and(
+          eq(communityNotebookFavorites.userId, user.id),
+          eq(notebooksTable.isCommunityShared, true),
+          ne(notebooksTable.userId, user.id),
+        ),
+      ),
   ]);
 
   const notebooks = [
@@ -51,21 +54,21 @@ export async function loader() {
       language: notebook.language,
       isCommunityShared: notebook.isCommunityShared,
       allowCommunityEdits: notebook.allowCommunityEdits,
-      cardCount: notebook._count.cards,
+      cardCount: notebook.cardCount,
       href: `/my-notebooks/${notebook.id}`,
       favoriteType: "own" as const,
       ownerName: null,
     })),
-    ...communityFavorites.map(({ notebook }) => ({
+    ...communityFavorites.map((notebook) => ({
       id: notebook.id,
       title: notebook.title,
       language: notebook.language,
       isCommunityShared: notebook.isCommunityShared,
       allowCommunityEdits: notebook.allowCommunityEdits,
-      cardCount: notebook._count.cards,
+      cardCount: notebook.cardCount,
       href: `/share/${notebook.id}`,
       favoriteType: "community" as const,
-      ownerName: notebook.user.name,
+      ownerName: notebook.ownerName,
     })),
   ].sort((a, b) => a.title.localeCompare(b.title, "ja") || a.id.localeCompare(b.id));
 

@@ -1,7 +1,11 @@
 import PageTitle, { PAGE_MAIN_CLASS } from "@/components/PageTitle";
 import Link from "@/components/Link";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { desc, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { notebookShares, notebooks as notebooksTable, users } from "@/lib/server/db/schema";
+import { cardCount } from "@/lib/server/notebook-queries.server";
 import NewNotebookButton from "@/components/my-notebooks/NewNotebookButton";
 import { requireUser } from "@/lib/server/session.server";
 import StarColorSettings from "@/components/StarColorSettings";
@@ -39,27 +43,36 @@ export async function loader() {
   const user = await requireUser();
 
   // ログイン中のユーザー自身の単語帳を、お気に入り → 並び順 → 作成日の新しい順に並べる（sortNotebooks）。
-  // _count で各単語帳の単語数だけを取得し、cards本体は取得しない（一覧表示には不要なため軽量化）
+  // 各単語帳の単語数だけを取得し、cards本体は取得しない（一覧表示には不要なため軽量化）
   const notebooks = sortNotebooks(
-    await prisma.notebook.findMany({
-      where: { userId: user.id },
-      include: { _count: { select: { cards: true } } },
-    }),
+    await db
+      .select({
+        id: notebooksTable.id,
+        title: notebooksTable.title,
+        favorite: notebooksTable.favorite,
+        studied: notebooksTable.studied,
+        listPosition: notebooksTable.listPosition,
+        createdAt: notebooksTable.createdAt,
+        cardCount,
+      })
+      .from(notebooksTable)
+      .where(eq(notebooksTable.userId, user.id)),
   );
 
   // 他人の単語帳から共同編集者として招待され、参加済みのもの
-  const sharedNotebooks = await prisma.notebookShare.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: "desc" },
-    include: {
-      notebook: {
-        include: {
-          _count: { select: { cards: true } },
-          user: { select: { name: true } },
-        },
-      },
-    },
-  });
+  const sharedNotebooks = await db
+    .select({
+      id: notebookShares.id,
+      notebookId: notebooksTable.id,
+      title: notebooksTable.title,
+      cardCount,
+      ownerName: users.name,
+    })
+    .from(notebookShares)
+    .innerJoin(notebooksTable, eq(notebooksTable.id, notebookShares.notebookId))
+    .innerJoin(users, eq(users.id, notebooksTable.userId))
+    .where(eq(notebookShares.userId, user.id))
+    .orderBy(desc(notebookShares.createdAt));
 
   return { notebooks, sharedNotebooks };
 }
@@ -121,21 +134,19 @@ export default function MyNotebooksPage({ loaderData }: Route.ComponentProps) {
                 key={share.id}
                 className="rounded-2xl border border-coral-200 bg-white p-5 transition-all hover:-translate-y-1 hover:border-coral-300 hover:shadow-xl hover:shadow-coral-100 dark:border-coral-900/40 dark:bg-zinc-950 dark:hover:border-coral-700/60 dark:hover:shadow-none"
               >
-                <Link href={`/my-notebooks/${share.notebook.id}`} className="block text-left">
+                <Link href={`/my-notebooks/${share.notebookId}`} className="block text-left">
                   <div className="flex items-center gap-2">
-                    <p className="font-medium text-black dark:text-zinc-50">
-                      {share.notebook.title}
-                    </p>
+                    <p className="font-medium text-black dark:text-zinc-50">{share.title}</p>
                     <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                       共同編集者
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-500">
-                    {share.notebook._count.cards}語
+                    {share.cardCount}語
                   </p>
                   {/* 誰から共有された単語帳かを、薄く小さい文字で出す */}
                   <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-500">
-                    {share.notebook.user.name}さんから共有
+                    {share.ownerName}さんから共有
                   </p>
                 </Link>
               </li>

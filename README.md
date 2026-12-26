@@ -6,7 +6,7 @@
 - 言語: TypeScript
 - スタイル: Tailwind CSS 4
 - コンテンツ: MDX
-- DB: SQLite（libsql）/ Prisma
+- DB: SQLite（libsql）/ Drizzle ORM
 - 認証: Better Auth
 - AI: OpenRouter
 - テスト: bun test（単体・統合）/ Playwright（e2e）
@@ -22,7 +22,7 @@
 ```bash
 bun install
 cp .env.example .env # OPENROUTER_API_KEY は AI 機能に必須
-bunx prisma migrate dev # prisma/dev.db を作成・更新。スキーマ変更を取り込んだ後も実行する
+bun run db:migrate # DATABASE_URL の DB を作成・更新。スキーマ変更を取り込んだ後も実行する
 bun run dev # http://localhost:3000
 ```
 
@@ -57,7 +57,7 @@ bun run test:e2e  # Playwright: 主要な画面の動作（ビルドして起動
 - `app/components/` — 共通のコンポーネント（ファイル名は PascalCase）。`app/hooks/` — 共通のフック
 - `app/lib/server/` — DB・セッション・認証に触るコード（`*.server.ts`）
 - `app/lib/shared/` — DB に触らないコード（純粋関数・型・定数）。`server` を import しない
-- `app/generated/` — Prisma が生成するクライアント（コミットしない。`bunx prisma generate`）
+- `app/lib/server/db/schema.ts` — DB のスキーマ。変えたら `bun run db:generate` で `drizzle/` に migration を作る
 
 ## ルーティング
 

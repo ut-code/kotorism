@@ -1,7 +1,11 @@
 import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { and, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { notebooks } from "@/lib/server/db/schema";
+import { cardCount } from "@/lib/server/notebook-queries.server";
 
 // 共有リンクのOGP画像(1200x630のPNG)。画像のURLは共有ページの meta で指定している
 const SIZE = { width: 1200, height: 630 };
@@ -30,17 +34,17 @@ export async function loader({ params }: { params: { notebookId: string } }) {
   const { notebookId } = params;
 
   // 非公開・存在しない単語帳のタイトルは画像に載せない（共通の見た目にする）
-  const notebook = await prisma.notebook.findUnique({
-    where: { id: notebookId, isPublic: true },
-    select: { title: true, _count: { select: { cards: true } } },
-  });
+  const [notebook] = await db
+    .select({ title: notebooks.title, cardCount })
+    .from(notebooks)
+    .where(and(eq(notebooks.id, notebookId), eq(notebooks.isPublic, true)));
 
   const title = notebook
     ? notebook.title.length > MAX_TITLE_LENGTH
       ? `${notebook.title.slice(0, MAX_TITLE_LENGTH)}…`
       : notebook.title
     : "ことりずむ";
-  const subtitle = notebook ? `${notebook._count.cards}語の単語帳` : "多言語対応の暗記学習アプリ";
+  const subtitle = notebook ? `${notebook.cardCount}語の単語帳` : "多言語対応の暗記学習アプリ";
 
   const fontData = await loadFont(`${title}${subtitle}ことりずむ共有された単語帳`);
 

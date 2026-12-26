@@ -3,7 +3,18 @@ import { useFetcher, useSearchParams } from "react-router";
 
 import Link from "@/components/Link";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { asc, desc, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { orThrow } from "@/lib/server/db/rows.server";
+import {
+  cards as cardsTable,
+  notebookInvites,
+  notebookShares,
+  notebooks,
+  users,
+} from "@/lib/server/db/schema";
+import { findCardProgress } from "@/lib/server/notebook-queries.server";
 import { requireUser } from "@/lib/server/session.server";
 import { recordNotebookView } from "@/lib/server/recent-activity.server";
 import { getNotebookRole } from "@/lib/server/notebook-access.server";
@@ -145,18 +156,18 @@ export async function loader({ params }: Route.LoaderArgs) {
   const isOwner = role === "owner";
 
   // 単語帳本体と、その中の単語（Card）一覧を position 昇順（＝Excelの元の並び順）で取得する
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    include: {
-      cards: { orderBy: { position: "asc" } },
-      user: { select: { name: true } },
-    },
-  });
+  const notebook = orThrow(
+    await db.query.notebooks.findFirst({
+      where: eq(notebooks.id, notebookId),
+      with: {
+        cards: { orderBy: asc(cardsTable.position) },
+        user: { columns: { name: true } },
+      },
+    }),
+  );
 
   // ★・暗記モード表示回数はユーザーごとに独立しているため、自分の進捗だけを取得してカードにマージする
-  const progressRows = await prisma.cardProgress.findMany({
-    where: { userId: user.id, card: { notebookId } },
-  });
+  const progressRows = await findCardProgress(user.id, notebookId);
   const progressByCardId = new Map(progressRows.map((progress) => [progress.cardId, progress]));
 
   // オーナーのみ、共有管理パネル（招待リンク・共同編集者一覧）に必要なデータを取得する
@@ -164,16 +175,17 @@ export async function loader({ params }: Route.LoaderArgs) {
   let shares: { id: string; user: { name: string } }[] = [];
   if (isOwner) {
     [invites, shares] = await Promise.all([
-      prisma.notebookInvite.findMany({
-        where: { notebookId },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, token: true },
-      }),
-      prisma.notebookShare.findMany({
-        where: { notebookId },
-        orderBy: { createdAt: "asc" },
-        select: { id: true, user: { select: { name: true } } },
-      }),
+      db
+        .select({ id: notebookInvites.id, token: notebookInvites.token })
+        .from(notebookInvites)
+        .where(eq(notebookInvites.notebookId, notebookId))
+        .orderBy(desc(notebookInvites.createdAt)),
+      db
+        .select({ id: notebookShares.id, user: { name: users.name } })
+        .from(notebookShares)
+        .innerJoin(users, eq(users.id, notebookShares.userId))
+        .where(eq(notebookShares.notebookId, notebookId))
+        .orderBy(asc(notebookShares.createdAt)),
     ]);
   }
 

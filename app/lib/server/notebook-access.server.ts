@@ -1,4 +1,7 @@
-import { prisma } from "@/lib/server/prisma.server";
+import { and, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { notebookShares } from "@/lib/server/db/schema";
 import { notFound } from "@/lib/server/http.server";
 import { requireUser } from "@/lib/server/session.server";
 
@@ -12,16 +15,16 @@ export async function getNotebookRole(
   notebookId: string,
   userId: string,
 ): Promise<NotebookRole | null> {
-  const notebook = await prisma.notebook.findUnique({
-    where: { id: notebookId },
-    select: { userId: true, isCommunityShared: true, allowCommunityEdits: true },
+  const notebook = await db.query.notebooks.findFirst({
+    where: (n, { eq }) => eq(n.id, notebookId),
+    columns: { userId: true, isCommunityShared: true, allowCommunityEdits: true },
   });
   if (!notebook) return null;
   if (notebook.userId === userId) return "owner";
 
-  const share = await prisma.notebookShare.findUnique({
-    where: { notebookId_userId: { notebookId, userId } },
-    select: { id: true },
+  const share = await db.query.notebookShares.findFirst({
+    where: and(eq(notebookShares.notebookId, notebookId), eq(notebookShares.userId, userId)),
+    columns: { id: true },
   });
   if (share) return "editor";
   return notebook.isCommunityShared && notebook.allowCommunityEdits ? "communityEditor" : null;
