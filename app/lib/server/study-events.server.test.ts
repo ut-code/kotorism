@@ -1,21 +1,40 @@
-import { beforeAll, describe, expect, it, vi } from "bun:test";
+import { afterEach, beforeAll, describe, expect, it, setSystemTime, vi } from "bun:test";
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/server/db/index.server";
 import { notebooks } from "@/lib/server/db/schema";
 import { requireUser } from "@/lib/server/session.server";
-import { applyMigrations, countRows, createNotebook, createUser } from "@/lib/server/test/db";
+import {
+  addEditor,
+  applyMigrations,
+  countRows,
+  createNotebook,
+  createUser,
+} from "@/lib/server/test/db";
 import { toStudyDay } from "@/lib/shared/study-calendar";
 
 import { deleteNotebook } from "./my-notebooks/actions.server";
-import { getDeckOptions, getPeriodDetail, recordStudyEvent } from "./study-events.server";
+import {
+  getDeckOptions,
+  getPeriodDetail,
+  recordStudyEvent,
+  recordStudyTime,
+} from "./study-events.server";
 
 vi.mock("@/lib/server/session.server", () => ({ requireUser: vi.fn() }));
 // 教材のセクション一覧（MDX）はこのテストの対象外なので読み込まない
-vi.mock("@/lib/shared/learn/content", () => ({ getSections: vi.fn(async () => []) }));
+vi.mock("@/lib/shared/learn/content", () => ({
+  getSections: vi.fn(async (language: string) =>
+    language === "french" ? [{ sectionSlug: "greetings", title: "あいさつ" }] : [],
+  ),
+}));
 
 beforeAll(async () => {
   await applyMigrations();
+});
+
+afterEach(() => {
+  setSystemTime();
 });
 
 const noFilters = { language: "", deck: "", type: "" };
@@ -64,5 +83,124 @@ describe("削除した単語帳の学習記録", () => {
       if (!(error instanceof Response)) throw error;
     });
     expect(await getDeckOptions(user.id)).toEqual([]);
+  });
+});
+
+describe("getPeriodDetail", () => {
+  function at(day: string, time = "12:00") {
+    setSystemTime(new Date(`${day}T${time}:00+09:00`));
+  }
+
+  it("学んだ単語は同じ日の重複だけを除き、復習と件数を数える", async () => {
+    const user = await createUser();
+    at("2026-06-01");
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c1" });
+    await recordStudyEvent(user.id, { eventType: "card_quiz", itemId: "c1" });
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c2" });
+    await recordStudyEvent(user.id, { eventType: "card_review", itemId: "c1" });
+    at("2026-06-02");
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c1" });
+    await recordStudyEvent(user.id, {
+      eventType: "section_review",
+      itemId: "greetings",
+      language: "french",
+    });
+    at("2026-06-03");
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c3" });
+
+    const detail = await getPeriodDetail(user.id, "2026-06-01", "2026-06-02", noFilters);
+    expect(detail.totalCount).toBe(6);
+    expect(detail.learnedWordCount).toBe(3);
+    expect(detail.reviewCount).toBe(2);
+    expect(detail.truncated).toBe(false);
+  });
+
+  it("日本時間の日付で期間を区切る", async () => {
+    const user = await createUser();
+    at("2026-06-01", "00:00");
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c1" });
+    at("2026-06-01", "23:59");
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c2" });
+    at("2026-06-02", "00:00");
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c3" });
+    expect((await getPeriodDetail(user.id, "2026-06-01", "2026-06-01", noFilters)).totalCount).toBe(
+      2,
+    );
+  });
+
+  it("教材ごとに件数と時間をまとめ、時間の長い順、同じなら件数の多い順に並べる", async () => {
+    const user = await createUser();
+    const owner = await createUser();
+    const own = await createNotebook(user.id);
+    const shared = await createNotebook(owner.id);
+    await addEditor(shared.id, user.id);
+    const unshared = await createNotebook(owner.id);
+    at("2026-06-01");
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c1", deckId: own.id });
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c2", deckId: own.id });
+    await recordStudyEvent(user.id, { eventType: "card_quiz", itemId: "c1", deckId: own.id });
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c3", deckId: shared.id });
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c4", deckId: unshared.id });
+    await recordStudyEvent(user.id, { eventType: "card_study", itemId: "c5", deckId: unshared.id });
+    await recordStudyTime(
+      user.id,
+      "tab-1",
+      { eventType: "section_study", itemId: "greetings", language: "french" },
+      100,
+    );
+    at("2026-06-02");
+    await recordStudyTime(
+      user.id,
+      "tab-2",
+      { eventType: "section_study", itemId: "greetings", language: "french" },
+      20,
+    );
+    await recordStudyTime(
+      user.id,
+      "tab-3",
+      { eventType: "essay", itemId: "e1", language: "german" },
+      60,
+    );
+    await recordStudyTime(
+      user.id,
+      "tab-4",
+      { eventType: "section_study", itemId: "gone", language: "french" },
+      30,
+    );
+
+    const detail = await getPeriodDetail(user.id, "2026-06-01", "2026-06-03", noFilters);
+    expect(detail.totalSeconds).toBe(210);
+    expect(
+      detail.materials.map(({ label, category, href, seconds }) => ({
+        label,
+        category,
+        href,
+        seconds,
+      })),
+    ).toEqual([
+      { label: "あいさつ", category: "フランス語", href: "/learn/french/greetings", seconds: 120 },
+      { label: "作文", category: "ドイツ語", href: null, seconds: 60 },
+      { label: "（削除された学習ページ）", category: "フランス語", href: null, seconds: 30 },
+      { label: own.title, category: "My単語帳", href: `/my-notebooks/${own.id}`, seconds: 0 },
+      {
+        label: "（削除された、または共有が解除された単語帳）",
+        category: "My単語帳",
+        href: null,
+        seconds: 0,
+      },
+      { label: shared.title, category: "My単語帳", href: `/my-notebooks/${shared.id}`, seconds: 0 },
+    ]);
+    expect(detail.materials[3].counts).toEqual([
+      { eventType: "card_study", label: "暗記学習", count: 2 },
+      { eventType: "card_quiz", label: "単語帳クイズ", count: 1 },
+    ]);
+    expect(detail.days).toEqual([
+      { day: "2026-06-01", seconds: { "section:french:greetings": 100 } },
+      {
+        day: "2026-06-02",
+        seconds: { "section:french:greetings": 20, "essay:german": 60, "section:french:gone": 30 },
+      },
+      { day: "2026-06-03", seconds: {} },
+    ]);
   });
 });
