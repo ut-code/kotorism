@@ -49,7 +49,7 @@ export function rankCandidatesByTone(
   };
 
   return candidates
-    .map((candidate, index) => ({ candidate, index, group: group(candidate) }))
-    .sort((a, b) => a.group - b.group || a.index - b.index)
+    .map((candidate) => ({ candidate, group: group(candidate) }))
+    .sort((a, b) => a.group - b.group)
     .map(({ candidate }) => candidate);
 }
