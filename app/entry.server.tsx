@@ -30,6 +30,6 @@ export default function handleRequest(
 const sentryHandleError = Sentry.createSentryHandleError({ logErrors: true });
 
 export const handleError: HandleErrorFunction = (error, args) => {
-  if (isRouteErrorResponse(error) && error.status === 404) return;
+  if (isRouteErrorResponse(error) && error.status < 500) return;
   return sentryHandleError(error, args);
 };
