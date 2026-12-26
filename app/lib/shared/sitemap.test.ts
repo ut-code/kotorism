@@ -57,3 +57,11 @@ Sitemap: https://example.com/sitemap.xml
     expect(ROBOTS_DISALLOW_PATHS).toContain("/api/");
   });
 });
+
+describe("エスケープの回数", () => {
+  it("& と ' が何回出てきても、すべてエスケープする", () => {
+    expect(buildSitemapXml("https://example.com", ["/a'b'c&d&e"])).toContain(
+      "<loc>https://example.com/a&apos;b&apos;c&amp;d&amp;e</loc>",
+    );
+  });
+});
