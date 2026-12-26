@@ -1,10 +1,19 @@
+import { afterAll } from "bun:test";
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { compile } from "@mdx-js/mdx";
 import { plugin } from "bun";
 import remarkGfm from "remark-gfm";
 
-// In-memory SQLite for tests that touch the DB. `--parallel` runs each file in its own process,
-// so files do not share data. Each test applies migrations itself with applyMigrations().
-process.env.DATABASE_URL = "file::memory:?cache=shared";
+// A separate SQLite file per test file. A `--parallel` worker runs several files in one process, so a
+// shared in-memory DB would leak tables between files, and libsql rejects `mode=memory` for named ones.
+// Each test applies migrations itself with applyMigrations().
+const dbFile = join(tmpdir(), `kotorism-test-${crypto.randomUUID()}.db`);
+process.env.DATABASE_URL = `file:${dbFile}`;
+afterAll(() => {
+  for (const suffix of ["", "-journal", "-wal", "-shm"]) rmSync(dbFile + suffix, { force: true });
+});
 
 plugin({
   name: "mdx",
