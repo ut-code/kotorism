@@ -318,7 +318,7 @@ export const PINYIN_SYLLABLES: readonly string[] = [
   "song",
   "sou",
   "su",
-  "cuan",
+  "suan",
   "sui",
   "sun",
   "suo",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { CHAR_DICT } from "./dict/chars";
 import { isPinyinPrefix, isPinyinSyllable, normalizeSyllable, segmentPinyin } from "./syllables";
 
 const texts = (input: string) => segmentPinyin(input)?.map((s) => s.text);
@@ -118,5 +119,15 @@ describe("segmentPinyin の細かい規則", () => {
     for (const input of ["ni hao", " ni", "ni ", "'ni", "ni''hao", "ni'"]) {
       expect(segmentPinyin(input)).toBeNull();
     }
+  });
+});
+
+describe("音節の一覧", () => {
+  it("1字辞書のどの読みも、音節として区切れる", () => {
+    expect(Object.keys(CHAR_DICT).filter((syllable) => !isPinyinSyllable(syllable))).toEqual([]);
+  });
+
+  it("suan（算・酸）を1つの音節として区切る", () => {
+    expect(texts("dasuan")).toEqual(["da", "suan"]);
   });
 });
