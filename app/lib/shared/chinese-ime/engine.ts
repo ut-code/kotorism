@@ -124,15 +124,12 @@ function updateStateFromRawInput(raw: string): Omit<ImeState, "committedText"> {
   const completeSegments = segments.filter((s) => !s.partial);
   const completeSyllables = completeSegments.map((s) => s.text);
 
-  let candidates: CandidateItem[] = [];
-  if (completeSyllables.length > 0) {
-    // 声調を付けた音節があれば、その声調で読む候補を前に出す
-    candidates = rankCandidatesByTone(
-      lookupCandidates(completeSyllables, raw),
-      completeSyllables,
-      completeSegments.map((s) => inputTone(raw.slice(s.start, s.end))),
-    );
-  }
+  // 声調を付けた音節があれば、その声調で読む候補を前に出す
+  const candidates = rankCandidatesByTone(
+    lookupCandidates(completeSyllables, raw),
+    completeSyllables,
+    completeSegments.map((s) => inputTone(raw.slice(s.start, s.end))),
+  );
 
   return {
     rawInput: raw,
