@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      include:
+        description: Source globs to mutate, one per line (default is mutator.config.ts)
+        required: false
 
 permissions:
   contents: read
@@ -29,6 +33,7 @@ jobs:
         with:
           # On pull_request synchronize, event.before is the previous PR head, so pass it only on push
           since: ${{ github.event_name == 'push' && github.event.before || '' }}
+          include: ${{ inputs.include }}
           args: --reporter text --reporter json --reporter html
 
       - if: ${{ !cancelled() }}
