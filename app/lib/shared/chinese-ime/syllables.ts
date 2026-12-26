@@ -515,11 +515,6 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
       return [];
     }
 
-    // アポストロフィが先頭にある場合（直前で消費されたアポストロフィを除く）
-    if (raw[index] === "'") {
-      return null;
-    }
-
     // index から始まる候補文字列を収集
     // アポストロフィに出会うまでの最長英字列を取得（最大6文字程度で十分）
     let endLimit = index;
