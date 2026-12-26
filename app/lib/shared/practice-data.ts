@@ -63,7 +63,7 @@ export function parseGrammarTables(source: string): GrammarTable[] {
   const tables: GrammarTable[] = [];
   let current: GrammarTable = { title: "文法表", headers: [], rows: [] };
   const flush = () => {
-    if (current.headers.length > 0 && current.rows.length > 0) tables.push(current);
+    if (current.rows.length > 0) tables.push(current);
   };
 
   for (const line of source.split("\n")) {
