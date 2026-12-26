@@ -77,10 +77,7 @@ function toneMarkIndex(syllable: string): number {
     if (syllable.includes(vowel)) return syllable.indexOf(vowel);
   }
   if (syllable.includes("ou")) return syllable.indexOf("ou");
-  for (let i = syllable.length - 1; i >= 0; i--) {
-    if (TONE_FORMS.has(syllable[i])) return i;
-  }
-  return -1;
+  return [...syllable].findLastIndex((ch) => TONE_FORMS.has(ch));
 }
 
 function setLastSyllableTone(state: ImeState, tone: number): string | null {
