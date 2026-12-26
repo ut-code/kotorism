@@ -38,7 +38,7 @@ function isSeparatorRow(cells: string[]): boolean {
 // 見出し（### …）なら見出しの文字列
 function heading3(line: string): string | null {
   const trimmed = line.trim();
-  return trimmed.startsWith("###") ? trimmed.replace(/^###\s*/, "").trim() : null;
+  return trimmed.startsWith("###") ? trimmed.slice(3).trimStart() : null;
 }
 
 // 同じ値が横に続くセルは1つにまとめる（「男性・女性で同じ形」などの結合セル）
