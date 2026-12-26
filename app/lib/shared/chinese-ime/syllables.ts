@@ -515,16 +515,9 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
       return [];
     }
 
-    // index から始まる候補文字列を収集
-    // アポストロフィに出会うまでの最長英字列を取得（最大6文字程度で十分）
-    let endLimit = index;
-    while (endLimit < n && raw[endLimit] !== "'") {
-      endLimit++;
-    }
-
-    // 最長一致で試すため、長い順に探索
-    // 音節の最大長は 6 文字 (shuang, zhuang など)
-    const maxLen = Math.min(endLimit - index, 6);
+    // 最長一致で試すため、長い順に探索。音節の最大長は 6 文字 (shuang, zhuang など)。
+    // アポストロフィを含む文字列は音節にも音節の始まりにもならないので、区切りを越えることはない
+    const maxLen = Math.min(n - index, 6);
 
     for (let len = maxLen; len >= 1; len--) {
       const sliceEnd = index + len;
@@ -549,14 +542,10 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
       }
     }
 
-    // ここまでで完全一致が見つからなかった場合、
-    // もしここが末尾（endLimit === n）なら partial を試す
-    if (endLimit === n) {
-      const subRaw = raw.slice(index, n);
-      const normalized = normalizeSyllable(subRaw);
-      if (isPinyinPrefix(normalized)) {
-        return [{ text: normalized, start: index, end: n, partial: true }];
-      }
+    // 完全一致が見つからなければ、残り全体を partial（音節の始まり）として試す
+    const normalized = normalizeSyllable(raw.slice(index));
+    if (isPinyinPrefix(normalized)) {
+      return [{ text: normalized, start: index, end: n, partial: true }];
     }
 
     return null;
