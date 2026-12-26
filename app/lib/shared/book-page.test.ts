@@ -41,3 +41,17 @@ describe("bookPagePath", () => {
     expect(BOOK_PAGE_SHAPE).toEqual(SHAPE);
   });
 });
+
+describe("bookPagePath の輪郭全体", () => {
+  it("上の辺の曲がり方・丸み、下の辺の下がり方を、形の値どおりに描く", () => {
+    expect(bookPagePath(200, 300, { ...SHAPE, topRound: 0.5, bottomBend: 0.25 })).toBe(
+      "M0,12 Q0,0 12,0 C82,0 200,36 200,72 V288 Q200,300 188,300 C120,270 50,260 12,260 Q0,260 0,248 Z",
+    );
+  });
+
+  it("ページの背が低いときは、角の丸みを下の辺までの高さの 1/4 に抑える", () => {
+    expect(bookPagePath(200, 60, { ...SHAPE, dipTop: 10, topBend: 0.5 })).toBe(
+      "M0,5 Q0,0 5,0 C100,0 200,0 200,10 V55 Q200,60 195,60 C160,30 0,20 5,20 Q0,20 0,15 Z",
+    );
+  });
+});
