@@ -322,7 +322,7 @@ export function commitAll(state: ImeState): string {
   let text = "";
   let current = state;
   while (current.rawInput) {
-    current = handleImeAction(current, { type: current.candidates.length > 0 ? "space" : "enter" });
+    current = handleImeAction(current, { type: "enter" });
     text += current.committedText ?? "";
   }
   return text;
