@@ -20,3 +20,15 @@ describe("createRandomId", () => {
     for (const id of ids) expect(id).toMatch(UUID_PATTERN);
   });
 });
+
+describe("getRandomValues からの組み立て", () => {
+  it("1桁の16進は前に 0 を補い、バージョンとバリアントのビットを立てる", () => {
+    const id = createRandomId({
+      getRandomValues: <T extends ArrayBufferView | null>(array: T) => {
+        (array as unknown as Uint8Array).fill(1);
+        return array;
+      },
+    } as never);
+    expect(id).toBe("01010101-0101-4101-8101-010101010101");
+  });
+});
