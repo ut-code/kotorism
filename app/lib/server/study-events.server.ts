@@ -195,7 +195,7 @@ async function touchStreak(userId: string, day: string) {
     await db
       .insert(studyStreaks)
       .values({ userId, currentStreak: current, longestStreak: current, lastStudyDay: day })
-      .onConflictDoNothing({ target: studyStreaks.userId });
+      .onConflictDoNothing();
     return;
   }
   if (streak.lastStudyDay >= day) return;
