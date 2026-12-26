@@ -23,7 +23,9 @@ export function studyDayRange(day: string): { start: Date; end: Date } {
 }
 
 export function isValidDay(value: string): boolean {
-  return DAY_PATTERN.test(value) && toUtcDate(value).toISOString().slice(0, 10) === value;
+  if (!DAY_PATTERN.test(value)) return false;
+  const date = toUtcDate(value);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 export function isValidMonth(value: string): boolean {
