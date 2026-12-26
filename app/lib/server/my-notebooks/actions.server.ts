@@ -585,17 +585,21 @@ export async function updateCards(notebookId: string, formData: FormData): Promi
   }
   // 新しい単語は、いまの単語の後ろに並べる
   const nextPosition = (await maxCardPosition(notebookId)) + 1;
-  await batch([
-    ...updates.map(({ id, data }) =>
-      db
-        .update(cardsTable)
-        .set({ data })
-        .where(and(eq(cardsTable.id, id), eq(cardsTable.notebookId, notebookId))),
-    ),
-    ...newCards.map((data, index) =>
-      db.insert(cardsTable).values({ notebookId, data, position: nextPosition + index }),
-    ),
-  ]);
+  // 保存中に別の操作で単語が消えていたら、全部を取り消す（一部だけ保存しない）
+  await db.transaction(async (tx) => {
+    for (const { id, data } of updates) {
+      single(
+        await tx
+          .update(cardsTable)
+          .set({ data })
+          .where(and(eq(cardsTable.id, id), eq(cardsTable.notebookId, notebookId)))
+          .returning({ id: cardsTable.id }),
+      );
+    }
+    for (const [index, data] of newCards.entries()) {
+      await tx.insert(cardsTable).values({ notebookId, data, position: nextPosition + index });
+    }
+  });
 
   return {};
 }
