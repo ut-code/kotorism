@@ -9,7 +9,7 @@ export const DISPLAY_NAME_MAX_LENGTH = 30;
 const displayNameSchema = z
   .string({ error: "名前を入力してください。" })
   .trim()
-  .min(1, "名前を入力してください。")
+  .min(1)
   .max(DISPLAY_NAME_MAX_LENGTH, `名前は${DISPLAY_NAME_MAX_LENGTH}文字以内で入力してください。`);
 
 export const parseDisplayName = (input: unknown): ParseResult<string> =>

@@ -62,7 +62,7 @@ export async function acceptInvite(token: string) {
     await db
       .insert(notebookShares)
       .values({ notebookId: invite.notebookId, userId: user.id })
-      .onConflictDoNothing({ target: [notebookShares.notebookId, notebookShares.userId] });
+      .onConflictDoNothing();
   }
 
   throw redirect(`/my-notebooks/${invite.notebookId}`);

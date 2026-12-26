@@ -41,3 +41,11 @@ describe("countEssayLength", () => {
     expect(countEssayLength("  Je  suis\n étudiant ", "words")).toBe(3);
   });
 });
+
+describe("countEssayLength の空白", () => {
+  it("前後や間に空白がいくつあっても、語の数だけを数える", () => {
+    expect(countEssayLength("  un  chat \n noir  ", "words")).toBe(3);
+    expect(countEssayLength(" \n ", "words")).toBe(0);
+    expect(countEssayLength(" 我 爱\n你 ", "characters")).toBe(3);
+  });
+});

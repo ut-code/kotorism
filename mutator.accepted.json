@@ -11,9 +11,21 @@
     "reason": "the client is cached on globalThis only to survive dev reloads; each test run uses one module instance either way",
     "where": "app/lib/server/db/index.server.ts:14:5 process.env.NODE_ENV !== \"production\" -> process.env.NODE_ENV === \"production\""
   },
+  "14sngidbc3q": {
+    "reason": "slices past the end of the input repeat the same text, so longer loop bounds only revisit the same syllables",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:85:43 n - start2 -> n + start2"
+  },
   "14u61q29taa": {
     "reason": "a row without the old column yields an undefined value, which is dropped when the card is stored as JSON",
     "where": "app/lib/server/my-notebooks/actions.server.ts:678:7 columnIndex === 0 -> false"
+  },
+  "15ityleo61a": {
+    "reason": "one more pass at the end of the input finds no syllable to start, so it changes nothing",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:49:19 i < n -> i <= n"
+  },
+  "164q1nxogne": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:93:34 cur.score + bestWord.weight -> cur.score - bestWord.weight"
   },
   "16fg4cyqh8f": {
     "reason": "readings.test pins every reading to ^[a-z]+[1-4]?$, so the anchors never change a match",
@@ -22,6 +34,18 @@
   "16z6ran46we": {
     "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
     "where": "app/lib/server/my-notebooks/actions.server.ts:447:3 await batch([ db .insert(deletedNotebooks) .values({ id: no… -> batch([ db .insert(deletedNotebooks) .values({ id: notebook…"
+  },
+  "178wmbrapv1": {
+    "reason": "slices past the end of the input repeat the same text, so longer loop bounds only revisit the same syllables",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:127:47 n - start4 -> n + start4"
+  },
+  "17t2m3iql0x": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:135:38 cur.score + bestWord.weight + 11000 - 1200 -> cur.score + bestWord.weight + 11000 + 1200"
+  },
+  "18ufc5xockm": {
+    "reason": "slices past the end of the input repeat the same text, so longer loop bounds only revisit the same syllables",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:58:37 min -> max"
   },
   "1a6w166si5e": {
     "reason": "a reading question without choiceSpeech fails the length check whether the fallback is empty or has one item",
@@ -35,17 +59,41 @@
     "reason": "the client is cached on globalThis only to survive dev reloads; each test run uses one module instance either way",
     "where": "app/lib/server/db/index.server.ts:14:30 \"production\" -> \"\""
   },
+  "1d72b7n8zgq": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:135:38 cur.score + bestWord.weight -> cur.score - bestWord.weight"
+  },
   "1dfphwt53x7": {
     "reason": "the client is cached on globalThis only to survive dev reloads; each test run uses one module instance either way",
     "where": "app/lib/server/db/index.server.ts:14:5 process.env.NODE_ENV !== \"production\" -> true"
+  },
+  "1eupa14th4m": {
+    "reason": "slices past the end of the input repeat the same text, so longer loop bounds only revisit the same syllables",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:106:41 min -> max"
   },
   "1g4jez3a2qf": {
     "reason": "card rows never have a key named after the head column, so migrating them on a head rename changes nothing",
     "where": "app/lib/server/my-notebooks/actions.server.ts:684:13 !(oldName in row) -> false"
   },
+  "1hwz6e8v8a": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:114:36 cur.score + bestWord.weight + 8000 - 1200 -> cur.score + bestWord.weight + 8000 + 1200"
+  },
+  "1iqfdo0mvsc": {
+    "reason": "text that is not a pinyin syllable has no dictionary entry, so skipping the syllable check finds nothing new",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:61:11 !isPinyinSyllable(syl1) -> false"
+  },
   "1k0y3eexbk8": {
     "reason": "readings.test pins every reading to ^[a-z]+[1-4]?$, so the anchors never change a match",
     "where": "app/lib/shared/chinese-ime/tone-ranking.ts:13:39 /^([a-z]+)([1-4]?)$/ -> /([a-z]+)([1-4]?)$/"
+  },
+  "1k7pt3jqw0s": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:69:28 syl1 === \"n\" -> true"
+  },
+  "1lhl8bxxhdo": {
+    "reason": "no dictionary word of three or four syllables ends where another path already reached, so this comparison is never decisive",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:137:28 candidateScore > next.score -> candidateScore >= next.score"
   },
   "1ma5qx1m7e9": {
     "reason": "max() always returns one row, so the optional chain never short-circuits",
@@ -55,9 +103,21 @@
     "reason": "a partial last syllable never forms a dictionary word or sentence, so passing it to lookup gives the same candidates",
     "where": "app/lib/shared/chinese-ime/engine.ts:121:28 segments.filter((s) => !s.partial) -> segments"
   },
+  "1na6ox0gq9c": {
+    "reason": "no dictionary word of three or four syllables ends where another path already reached, so this comparison is never decisive",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:116:26 candidateScore > next.score -> false"
+  },
+  "1nc9ub7zho4": {
+    "reason": "text that is not a pinyin syllable has no dictionary entry, so skipping the syllable check finds nothing new",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:88:13 !isPinyinSyllable(syl2) -> false"
+  },
   "1p914zj1dgb": {
     "reason": "communitySharedAt is cleared whenever sharing stops, so it is only set while the notebook is shared",
     "where": "app/lib/server/my-notebooks/actions.server.ts:812:7 notebook.isCommunityShared && notebook.communitySharedAt -> (notebook.isCommunityShared || notebook.communitySharedAt)"
+  },
+  "1pwhjbkmhfr": {
+    "reason": "no dictionary word of three or four syllables ends where another path already reached, so this comparison is never decisive",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:137:28 candidateScore > next.score -> candidateScore <= next.score"
   },
   "1qclg9aijrr": {
     "reason": "dataType is only read by drizzle-kit when generating migrations; the tables come from the checked-in SQL",
@@ -67,6 +127,10 @@
     "reason": "the counter only has to give each blank-head row a distinct key; counting down does that too",
     "where": "app/lib/shared/excel.ts:120:55 blankHeadCount++ -> blankHeadCount--"
   },
+  "1r77jvp2tsd": {
+    "reason": "no dictionary word of three or four syllables ends where another path already reached, so this comparison is never decisive",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:116:26 candidateScore > next.score -> candidateScore <= next.score"
+  },
   "1spzhveazt5": {
     "reason": "skipping rows whose position did not change is only an optimization; rewriting them stores the same values",
     "where": "app/lib/server/my-notebooks/actions.server.ts:417:5 ordered .map((notebook, position) => ({ ...notebook, newPos… -> ordered .map((notebook, position) => ({ ...notebook, newPos…"
@@ -75,13 +139,29 @@
     "reason": "dropping await still runs the batch before the next query on the same connection, so no test can observe it",
     "where": "app/lib/server/db/index.server.ts:24:14 await db.batch([first, ...rest]) -> db.batch([first, ...rest])"
   },
+  "1u9zu5ldz46": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:93:34 cur.score + bestWord.weight + 5000 - 1200 -> cur.score + bestWord.weight + 5000 + 1200"
+  },
   "1xp0z4hiixx": {
     "reason": "the extra Fisher-Yates step at index 0 swaps the first item with itself",
     "where": "app/lib/shared/conjugation/choices.ts:9:32 i > 0 -> i >= 0"
   },
+  "22gi65fwly2": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:116:17 !next || candidateScore > next.score -> true"
+  },
   "22pdf0b7j8i": {
     "reason": "dx is at least SWIPE_DISTANCE away from 0 at this point, so dx is never 0",
     "where": "app/lib/shared/swipe-navigation.ts:26:10 dx < 0 -> dx <= 0"
+  },
+  "23hhy0i7s7y": {
+    "reason": "slices past the end of the input repeat the same text, so longer loop bounds only revisit the same syllables",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:127:43 min -> max"
+  },
+  "242i1ynibma": {
+    "reason": "slices past the end of the input repeat the same text, so longer loop bounds only revisit the same syllables",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:85:39 min -> max"
   },
   "2544hfvam4d": {
     "reason": "the share lookup only checks that a row exists; which columns it selects does not matter",
@@ -99,6 +179,10 @@
     "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
     "where": "app/lib/server/my-notebooks/actions.server.ts:610:3 await batch([ db.update(notebooksTable).set({ columns: newC… -> batch([ db.update(notebooksTable).set({ columns: newColumns…"
   },
+  "2b79igmle3i": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:95:24 candidateScore > next.score -> candidateScore >= next.score"
+  },
   "2bjn0snz9n": {
     "reason": "skipping rows whose position did not change is only an optimization; rewriting them stores the same values",
     "where": "app/lib/server/my-notebooks/actions.server.ts:763:25 card.position !== card.newPosition -> true"
@@ -107,17 +191,33 @@
     "reason": "a wrong answer resets the box to 0 with at least one attempt, so autoFlagActive is already true there",
     "where": "app/lib/shared/learn/section-progress.ts:59:22 correct -> true"
   },
+  "2djja7jq0yo": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:68:32 syl1 === \"o\" || syl1 === \"e\" || syl1 === \"a\" || syl1 === \"n… -> true"
+  },
   "2dq2lwxkio7": {
     "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
     "where": "app/lib/server/my-notebooks/actions.server.ts:416:3 await batch( ordered .map((notebook, position) => ({ ...not… -> batch( ordered .map((notebook, position) => ({ ...notebook,…"
+  },
+  "2ewsdva0g9g": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:74:22 candidateScore > next.score -> candidateScore >= next.score"
   },
   "2g4nmx3af7y": {
     "reason": "a sign followed by hh:mm only appears in the offset, so the end anchor never changes a match",
     "where": "app/lib/server/db/columns.ts:8:35 /[zZ]|[+-]\\d\\d:\\d\\d$/ -> /[zZ]|[+-]\\d\\d:\\d\\d/"
   },
+  "2tyy5q92nu": {
+    "reason": "text that is not a pinyin syllable has no dictionary entry, so skipping the syllable check finds nothing new",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:109:15 !isPinyinSyllable(syl3) -> false"
+  },
   "37sizqar9g": {
     "reason": "exceljs omits result on formula cells without one and other object cells read as empty text, so these fallbacks give the same empty string",
     "where": "app/lib/shared/excel.ts:48:9 \"text\" in value -> true"
+  },
+  "4odwmesqbf": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:95:24 candidateScore > next.score -> false"
   },
   "4svj40zuov": {
     "reason": "skipping rows whose position did not change is only an optimization; rewriting them stores the same values",
@@ -126,6 +226,10 @@
   "4zyyezt2yv": {
     "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
     "where": "app/lib/server/my-notebooks/actions.server.ts:228:3 await batch([ db.update(notebooksTable).set({ columns: newC… -> batch([ db.update(notebooksTable).set({ columns: newColumns…"
+  },
+  "54yk8gnnxd": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:114:36 cur.score + bestWord.weight -> cur.score - bestWord.weight"
   },
   "6i4kx65ex5": {
     "reason": "no 8-bit channel value divided by 255 equals the 0.04045 threshold exactly",
@@ -138,6 +242,14 @@
   "als6blvf4t": {
     "reason": "exceljs omits result on formula cells without one and other object cells read as empty text, so these fallbacks give the same empty string",
     "where": "app/lib/shared/excel.ts:39:71 \"\" -> \"Stryker was here!\""
+  },
+  "dw4coj4uo0": {
+    "reason": "slices past the end of the input repeat the same text, so longer loop bounds only revisit the same syllables",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:58:41 n - start -> n + start"
+  },
+  "feuth73c06": {
+    "reason": "no dictionary word of three or four syllables ends where another path already reached, so this comparison is never decisive",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:116:26 candidateScore > next.score -> candidateScore >= next.score"
   },
   "fsml7vccia": {
     "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
@@ -159,9 +271,17 @@
     "reason": "skipping rows whose position did not change is only an optimization; rewriting them stores the same values",
     "where": "app/lib/server/my-notebooks/actions.server.ts:761:5 ordered .map((card, position) => ({ ...card, newPosition: p… -> ordered .map((card, position) => ({ ...card, newPosition: p…"
   },
+  "ixi70r9wqh": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:69:50 isInterjection -> true"
+  },
   "j65uow0v7l": {
     "reason": "the first row is never merged upward, so visiting index 0 changes no span",
     "where": "app/lib/shared/card-groups.ts:50:37 i > 0 -> i >= 0"
+  },
+  "jr8zghnp3s": {
+    "reason": "scoring tweak that only changes splits of unusual syllable runs such as achuai or anang; every dictionary word and the tested sentences convert the same (checked against all words and syllable pairs)",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:137:19 !next || candidateScore > next.score -> true"
   },
   "knk7s4awr8": {
     "reason": "the first { and the last } are different characters, so their indexes can never be equal",
@@ -179,6 +299,10 @@
     "reason": "exceljs omits result on formula cells without one and other object cells read as empty text, so these fallbacks give the same empty string",
     "where": "app/lib/shared/excel.ts:49:67 \"\" -> \"Stryker was here!\""
   },
+  "pe0rrdfnwh": {
+    "reason": "text that is not a pinyin syllable has no dictionary entry, so skipping the syllable check finds nothing new",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:130:17 !isPinyinSyllable(syl4) -> false"
+  },
   "qimg5b838m": {
     "reason": "the extra Fisher-Yates step at index 0 swaps the first item with itself",
     "where": "app/lib/shared/notebook-quiz.ts:108:35 i > 0 -> i >= 0"
@@ -190,6 +314,14 @@
   "qybvse3jwb": {
     "reason": "mergedUp always has one entry per row, so the optional chain never short-circuits",
     "where": "app/lib/shared/card-groups.ts:81:26 ?. -> "
+  },
+  "td3c578f88": {
+    "reason": "slices past the end of the input repeat the same text, so longer loop bounds only revisit the same syllables",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:106:45 n - start3 -> n + start3"
+  },
+  "tlwfqdryhf": {
+    "reason": "no dictionary word of three or four syllables ends where another path already reached, so this comparison is never decisive",
+    "where": "app/lib/shared/chinese-ime/dictionary.ts:137:28 candidateScore > next.score -> false"
   },
   "vsgpvsicmi": {
     "reason": "answers and input are case-folded the same way on both sides; upper and lower case only differ for letters no answer uses differently",

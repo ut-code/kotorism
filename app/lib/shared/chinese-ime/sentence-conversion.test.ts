@@ -36,7 +36,10 @@ describe("Sentence-level Chinese Pinyin conversion", () => {
 
   it("lookupCandidates で文変換候補が先頭に来る", () => {
     const segments = segmentPinyin("woxuexihanyu")!;
-    const candidates = lookupCandidates(segments.map((s) => s.text));
+    const candidates = lookupCandidates(
+      segments.map((s) => s.text),
+      "woxuexihanyu",
+    );
     expect(candidates.length).toBeGreaterThan(0);
     expect(candidates[0].text).toBe("我学习汉语");
     expect(candidates[0].kind).toBe("sentence");

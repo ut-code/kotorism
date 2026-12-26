@@ -1,11 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  CHINESE_IME_DICTIONARY,
   convertSentence,
   getCharCandidates,
   getWordCandidates,
   lookupCandidates,
 } from "./dictionary";
+import { isPinyinSyllable } from "./syllables";
 
 describe("dictionary lookup", () => {
   it("1字辞書を引くと頻度順に漢字が並ぶ", () => {
@@ -57,7 +59,7 @@ describe("dictionary lookup", () => {
   });
 
   it("lookupCandidates は最長一致単語、続けて1字候補を返す", () => {
-    const result = lookupCandidates(["ni", "hao"]);
+    const result = lookupCandidates(["ni", "hao"], "nihao");
     // 最初の候補は最長一致単語「你好」
     expect(result[0].text).toBe("你好");
     expect(result[0].syllableCount).toBe(2);
@@ -71,17 +73,9 @@ describe("dictionary lookup", () => {
 
 describe("convertSentence", () => {
   it("変換できない入力や空の入力は null", () => {
-    expect(convertSentence([])).toBeNull();
-    expect(convertSentence(["xyz"])).toBeNull();
     expect(convertSentence("")).toBeNull();
     expect(convertSentence("'")).toBeNull();
     expect(convertSentence("xxx")).toBeNull();
-  });
-
-  it("音節の配列は、辞書の単語を優先してつなぐ", () => {
-    expect(convertSentence(["NI", "HAO"])).toBe("你好");
-    expect(convertSentence(["tu", "shu", "guan"])).toBe("图书馆");
-    expect(convertSentence(["ni", "hao", "ma"])).toBe("你好吗");
   });
 
   it("区切りの無いピンインは、大文字小文字や声調の数字を問わず単語に区切って変換する", () => {
@@ -107,11 +101,11 @@ describe("convertSentence", () => {
 
 describe("lookupCandidates の並びと重複", () => {
   it("音節が無ければ候補も無い", () => {
-    expect(lookupCandidates([])).toEqual([]);
+    expect(lookupCandidates([], "")).toEqual([]);
   });
 
   it("文の候補と同じ単語は二重に出さない", () => {
-    const candidates = lookupCandidates(["ni", "hao"]);
+    const candidates = lookupCandidates(["ni", "hao"], "nihao");
     expect(candidates[0]).toEqual({
       text: "你好",
       weight: 2500,
@@ -123,7 +117,7 @@ describe("lookupCandidates の並びと重複", () => {
   });
 
   it("文、先頭からの最長一致の単語、先頭の1字の順に並べる", () => {
-    const candidates = lookupCandidates(["ni", "hao", "ma"]);
+    const candidates = lookupCandidates(["ni", "hao", "ma"], "nihaoma");
     expect(candidates.slice(0, 3)).toEqual([
       { text: "你好吗", weight: 3000, syllableCount: 3, kind: "sentence" },
       { text: "你好", weight: 1000, syllableCount: 2, kind: "word" },
@@ -136,5 +130,79 @@ describe("lookupCandidates の並びと重複", () => {
       text: "西安",
       kind: "sentence",
     });
+  });
+});
+
+describe("単語辞書の見出し", () => {
+  const keys = Object.keys(CHINESE_IME_DICTIONARY.words);
+
+  it("どの単語も、アポストロフィで区切った2音節以上の読みを持つ", () => {
+    expect(keys.filter((key) => key.split("'").length < 2)).toEqual([]);
+  });
+
+  it("車站のように、区切りの抜けた読みは無い", () => {
+    expect(convertSentence("chezhan")).toBe("车站");
+  });
+});
+
+describe("辞書の単語の変換", () => {
+  const typeable = Object.keys(CHINESE_IME_DICTIONARY.words).filter((key) =>
+    key.split("'").every((syllable) => isPinyinSyllable(syllable)),
+  );
+
+  it("区切らずに打っても、区切って打っても、その読みのいちばんよく使う単語になる", () => {
+    const wrong = typeable.flatMap((key) => {
+      const best = getWordCandidates(key.split("'"))[0].text;
+      return [key, key.replaceAll("'", "")]
+        .map((input) => [input, convertSentence(input)] as const)
+        .filter(([, converted]) => converted !== best)
+        .map(([input, converted]) => `${input}: ${converted} (${best})`);
+    });
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("辞書の並び", () => {
+  it("どの読みの候補も、よく使う順（weight の大きい順）に並んでいる", () => {
+    for (const dict of [CHINESE_IME_DICTIONARY.chars, CHINESE_IME_DICTIONARY.words]) {
+      const unsorted = Object.entries(dict).filter(([, entries]) =>
+        entries.some((entry, i) => i > 0 && entry.weight > entries[i - 1].weight),
+      );
+      expect(unsorted.map(([key]) => key)).toEqual([]);
+    }
+  });
+});
+
+describe("感嘆詞と1文字の音節の区切り方", () => {
+  it.each([
+    ["chuo", "戳"],
+    ["die", "爹"],
+    ["dia", "嗲"],
+    ["ngao", "嗯高"],
+    ["ngai", "嗯爱"],
+    ["CHUO", "戳"],
+  ])("%s は %s にする（o・e・a・ng・n の字に細かく区切らない）", (input, expected) => {
+    expect(convertSentence(input)).toBe(expected);
+  });
+});
+
+describe("音節ごとにアポストロフィで区切った文", () => {
+  it.each([
+    ["wo'ai'ni", "我爱你"],
+    ["wo'shi'xue'sheng", "我是学生"],
+  ])("%s を %s にする", (input, expected) => {
+    expect(convertSentence(input)).toBe(expected);
+  });
+});
+
+describe("候補の重なりと、辞書に無い読み", () => {
+  it("文の候補と同じ1字は、1字の候補に重ねて出さない", () => {
+    const texts = lookupCandidates(["hao"], "hao").map((c) => c.text);
+    expect(texts.filter((text) => text === "好")).toHaveLength(1);
+  });
+
+  it("辞書に無い読みには候補が無い", () => {
+    expect(getCharCandidates("xyz")).toEqual([]);
+    expect(getWordCandidates(["xyz", "abc"])).toEqual([]);
   });
 });

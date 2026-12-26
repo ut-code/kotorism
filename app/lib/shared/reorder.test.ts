@@ -41,3 +41,9 @@ describe("moveToInsertionPoint", () => {
     expect(items).toEqual(original);
   });
 });
+
+describe("insertionIndex の境目", () => {
+  it("項目の中心ちょうどなら、その項目の後ろに入れる", () => {
+    expect(insertionIndex([10, 20], 10)).toBe(1);
+  });
+});

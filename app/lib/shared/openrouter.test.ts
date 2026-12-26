@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { DEFAULT_MODELS, resolveModels } from "./openrouter";
+import { DEFAULT_MODELS, OPENROUTER_URL, resolveModels } from "./openrouter";
 
 describe("resolveModels", () => {
   it("環境変数がなければデフォルトのモデルを使う", () => {
@@ -17,5 +17,12 @@ describe("resolveModels", () => {
     const models = resolveModels(DEFAULT_MODELS[1]);
     expect(models[0]).toBe(DEFAULT_MODELS[1]);
     expect(new Set(models).size).toBe(models.length);
+  });
+});
+
+describe("OpenRouter の設定", () => {
+  it("API の URL と既定のモデルは空でない", () => {
+    expect(OPENROUTER_URL).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(DEFAULT_MODELS.every((model) => /^[\w.-]+\/[\w.:-]+$/.test(model))).toBe(true);
   });
 });

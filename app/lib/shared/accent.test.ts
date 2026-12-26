@@ -79,3 +79,11 @@ describe("insertAtSelection", () => {
     });
   });
 });
+
+describe("buildAccentIndex の大文字", () => {
+  it("大文字が1つしか残らないサイクルは、大文字では切り替えない", () => {
+    const index = buildAccentIndex([["ß", "x"]]);
+    expect(cycleAccent(index, "X", 1)).toBeNull();
+    expect(cycleAccent(index, "ß", 1)).toBe("x");
+  });
+});

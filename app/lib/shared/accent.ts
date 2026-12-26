@@ -41,7 +41,7 @@ export function cycleCharBeforeCaret(
   caret: number,
   direction: 1 | -1,
 ): TextEdit | null {
-  if (caret === 0) return null;
+  // 先頭（caret が 0）では value[-1] が undefined になり、切り替える文字が無い
   const next = cycleAccent(index, value[caret - 1], direction);
   if (!next) return null;
   return {

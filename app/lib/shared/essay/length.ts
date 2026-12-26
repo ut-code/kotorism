@@ -27,10 +27,8 @@ export function essayLengthGuideLabel(unit: EssayLengthUnit): string {
 
 // 実際に書かれた作文の分量を、言語ごとの数え方で数える
 export function countEssayLength(text: string, unit: EssayLengthUnit): number {
-  const trimmed = text.trim();
-  if (!trimmed) return 0;
   if (unit === "characters") {
-    return Array.from(trimmed.replace(/\s/g, "")).length;
+    return Array.from(text.replace(/\s/g, "")).length;
   }
-  return trimmed.split(/\s+/).filter(Boolean).length;
+  return text.split(/\s+/).filter(Boolean).length;
 }

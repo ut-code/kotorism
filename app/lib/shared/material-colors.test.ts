@@ -43,3 +43,18 @@ describe("materialColors", () => {
     expect(colors.get("deck:zero")).toBeUndefined();
   });
 });
+
+describe("materialColors の並び", () => {
+  it("渡した順ではなく、学習時間の多い順に濃い色から割り当てる", () => {
+    const colors = materialColors([
+      material("deck:a", NOTEBOOK_CATEGORY, 10),
+      material("deck:b", NOTEBOOK_CATEGORY, 30),
+    ]);
+    expect(colors.get("deck:b")).toBe("var(--chart-notebook-1)");
+    expect(colors.get("deck:a")).toBe("var(--chart-notebook-2)");
+  });
+
+  it("その他の色も、グラフ用の色の変数", () => {
+    expect(OTHER_MATERIAL_COLOR).toBe("var(--chart-other)");
+  });
+});
