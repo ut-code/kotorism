@@ -185,3 +185,12 @@ describe("感嘆詞と1文字の音節の区切り方", () => {
     expect(convertSentence(input)).toBe(expected);
   });
 });
+
+describe("音節ごとにアポストロフィで区切った文", () => {
+  it.each([
+    ["wo'ai'ni", "我爱你"],
+    ["wo'shi'xue'sheng", "我是学生"],
+  ])("%s を %s にする", (input, expected) => {
+    expect(convertSentence(input)).toBe(expected);
+  });
+});
