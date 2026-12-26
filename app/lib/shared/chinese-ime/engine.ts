@@ -110,17 +110,8 @@ export function createImeState(): ImeState {
  * rawInput から音節分割と候補リストを計算して状態を構築する。
  */
 function updateStateFromRawInput(raw: string): Omit<ImeState, "committedText"> {
-  if (!raw) {
-    return {
-      rawInput: "",
-      segments: [],
-      candidates: [],
-      selectedIndex: 0,
-    };
-  }
-
   const segments = segmentPinyin(raw);
-  if (!segments || segments.length === 0) {
+  if (!segments) {
     return {
       rawInput: raw,
       segments: [],
