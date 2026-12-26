@@ -161,3 +161,17 @@ describe("別の言い方の表示", () => {
     ).toBe(true);
   });
 });
+
+describe("答え合わせと同点の並び（続き）", () => {
+  it("空白を詰めて書いた答えは、別の答えとして扱う", () => {
+    expect(matchesAnyAnswer("halbacht", time("7:30", "halb acht"))).toBe(false);
+  });
+
+  it("まぎらわしさが同じなら、random の小さいものから選ぶ", () => {
+    const values = [0.9, 0.1];
+    let i = 0;
+    expect(
+      pickDistractors(num(23, "x"), [num(25, "a"), num(24, "b")], 2, () => values[i++]),
+    ).toEqual(["b", "a"]);
+  });
+});
