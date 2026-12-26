@@ -209,3 +209,71 @@ describe("parseCommunitySharingSettings", () => {
     ).toBe(false);
   });
 });
+
+describe("画面に出すエラーメッセージ", () => {
+  const error = (message: string) => ({ success: false as const, error: message });
+
+  it("文字の欄は、項目名と上限を入れて知らせる", () => {
+    expect(parseNotebookTitle(1)).toEqual(error("単語帳のタイトルを入力してください。"));
+    expect(parseNotebookTitle(" ")).toEqual(error("単語帳のタイトルを入力してください。"));
+    expect(parseNotebookTitle("a".repeat(101))).toEqual(
+      error("単語帳のタイトルは100文字以内で入力してください。"),
+    );
+    expect(parseColumnName("")).toEqual(error("列名を入力してください。"));
+    expect(parseCardHead("")).toEqual(error("見出し語を入力してください。"));
+    expect(parseCardValue("a".repeat(1001))).toEqual(
+      error("1つの欄は1000文字以内で入力してください。"),
+    );
+  });
+
+  it("選択肢の欄は、選び方が正しくないと知らせる", () => {
+    expect(parseDuplicateChoice("rename")).toEqual(error("名前の付け方が正しくありません。"));
+    expect(parseNotebookLanguage("klingon")).toEqual(error("言語の指定が正しくありません。"));
+    expect(parseMove({ from: "x", insertAt: 0 })).toEqual(
+      error("並べ替えの位置が正しくありません。"),
+    );
+  });
+
+  it("全体共有の設定", () => {
+    expect(
+      parseCommunitySharingSettings({ isCommunityShared: "yes", allowCommunityEdits: "false" }),
+    ).toEqual(error("全体共有の設定が正しくありません。"));
+    expect(
+      parseCommunitySharingSettings({ isCommunityShared: "true", allowCommunityEdits: "yes" }),
+    ).toEqual(error("編集許可の設定が正しくありません。"));
+    expect(
+      parseCommunitySharingSettings({ isCommunityShared: "false", allowCommunityEdits: "true" }),
+    ).toEqual(error("全体共有を有効にしてから編集を許可してください。"));
+  });
+
+  it("みんなの単語帳の絞り込み", () => {
+    expect(parseCommunityNotebookFilters({ search: "a".repeat(101) })).toEqual(
+      error("検索語は100文字以内で入力してください。"),
+    );
+    expect(parseCommunityNotebookFilters({ language: "klingon" })).toEqual(
+      error("言語の指定が正しくありません。"),
+    );
+    expect(parseCommunityNotebookFilters({ sortBy: "oldest" })).toEqual(
+      error("並び順の指定が正しくありません。"),
+    );
+  });
+
+  it("みんなの単語帳のお気に入り", () => {
+    expect(parseCommunityNotebookFavorite({ notebookId: " ", isFavorite: "true" })).toEqual(
+      error("単語帳の指定が正しくありません。"),
+    );
+    expect(
+      parseCommunityNotebookFavorite({ notebookId: "a".repeat(101), isFavorite: "true" }),
+    ).toEqual(error("単語帳の指定が正しくありません。"));
+    expect(parseCommunityNotebookFavorite({ notebookId: 1, isFavorite: "true" }).success).toBe(
+      false,
+    );
+    expect(parseCommunityNotebookFavorite({ notebookId: "n1", isFavorite: "1" })).toEqual(
+      error("お気に入りの設定が正しくありません。"),
+    );
+    expect(parseCommunityNotebookFavorite({ notebookId: " n1 ", isFavorite: "false" })).toEqual({
+      success: true,
+      data: { notebookId: "n1", isFavorite: false },
+    });
+  });
+});
