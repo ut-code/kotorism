@@ -115,7 +115,7 @@ export function parseNumberItems(sources: string[]): NumberItem[] {
   for (const source of sources) {
     for (const line of source.split("\n")) {
       const cells = tableCells(line);
-      if (!cells || cells.length < 2) continue;
+      if (!cells) continue;
       const [num, spelling] = cells;
       if (/^\d+$/.test(num) && spelling && spelling !== "-") {
         items.push({ num: Number(num), spelling });
