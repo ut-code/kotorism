@@ -21,6 +21,7 @@
     "@react-router/node": "^8.4.0",
     "@react-router/serve": "^8.4.0",
     "@resvg/resvg-js": "^2.6.2",
+    "@sentry/react-router": "^11.29.0",
     "@types/mdx": "^2.0.14",
     "better-auth": "^1.7.7",
     "exceljs": "^4.4.0",
