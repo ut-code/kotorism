@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
-import { formatDuration, isStudiedDay, isStudyEventType, STUDY_EVENT_TYPES } from "./study-events";
+import {
+  formatDuration,
+  isStudiedDay,
+  isStudyEventType,
+  STUDY_EVENT_LABELS,
+  STUDY_EVENT_TYPES,
+} from "./study-events";
 
 describe("formatDuration", () => {
   it("1分未満と0分を区別する", () => {
@@ -32,5 +38,13 @@ describe("isStudyEventType", () => {
     expect(STUDY_EVENT_TYPES.every(isStudyEventType)).toBe(true);
     expect(isStudyEventType("card")).toBe(false);
     expect(isStudyEventType("")).toBe(false);
+  });
+});
+
+describe("STUDY_EVENT_LABELS", () => {
+  it("どの種類にも、ほかと重ならない名前がある", () => {
+    const labels = STUDY_EVENT_TYPES.map((type) => STUDY_EVENT_LABELS[type]);
+    expect(labels.every((label) => label.length > 0)).toBe(true);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 });
