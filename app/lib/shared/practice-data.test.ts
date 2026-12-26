@@ -252,3 +252,107 @@ describe("splitLabel", () => {
     expect(splitLabel("(なし)")).toEqual({ main: "(なし)", sub: "" });
   });
 });
+
+describe("Markdown の表の読み取りの細かい規則", () => {
+  it("前後に空白のある行や見出しも読み、### の直後に空白が無くても見出しにする", () => {
+    const tables = parseGrammarTables(
+      ["  ###冠詞  ", "  | | 男性 |  ", "| --- | :---: |", "  | 定冠詞 | le |  "].join("\n"),
+    );
+    expect(tables).toEqual([
+      {
+        title: "冠詞",
+        headers: ["", "男性"],
+        rows: [{ label: "定冠詞", cells: [{ value: "le", colSpan: 1 }] }],
+      },
+    ]);
+  });
+
+  it("両端が | でない行、1列だけの行は表の行として読まない", () => {
+    const tables = parseGrammarTables(
+      [
+        "### 表",
+        "| | 男性 |",
+        "| 定冠詞 | le",
+        "不定冠詞 | un |",
+        "| 1列 |",
+        "| 部分冠詞 | du |",
+      ].join("\n"),
+    );
+    expect(tables[0].rows.map((row) => row.label)).toEqual(["部分冠詞"]);
+  });
+
+  it("全部のセルが - と : だけの行だけを区切り行として飛ばす", () => {
+    const tables = parseGrammarTables(
+      ["### 表", "| | 形 |", "| -a | -b |", "| a- | b- |", "| - | x |"].join("\n"),
+    );
+    expect(tables[0].rows.map((row) => row.label)).toEqual(["-a", "a-", "-"]);
+  });
+
+  it("行の無い表と、表の無い見出しは出さない", () => {
+    const tables = parseGrammarTables(
+      [
+        "### 見出しだけ",
+        "### 列見出しだけ",
+        "| | 男性 |",
+        "### 表",
+        "| | 男性 |",
+        "| 定冠詞 | le |",
+      ].join("\n"),
+    );
+    expect(tables.map((table) => table.title)).toEqual(["表"]);
+  });
+
+  it("見出しの補足は、空白1つ以上と括弧で区切られた末尾だけ", () => {
+    expect(splitLabel("1格  (〜は)")).toEqual({ main: "1格", sub: "〜は" });
+    expect(splitLabel("1格 (〜は) です")).toEqual({ main: "1格 (〜は) です", sub: "" });
+  });
+});
+
+describe("穴埋めの行の細かい規則", () => {
+  it("見出しが無ければ「文法問題」に入れ、列見出しの行と2列以下の行は飛ばす", () => {
+    const items = parseFillInItems(
+      [
+        "| 例文 (問題文) | 訳 | 答え |",
+        "| 問題 | 訳 | 正解 |",
+        "| 2列 | だけ |",
+        "| Je ___ | 私は | suis | | a /  es |",
+      ].join("\n"),
+    );
+    expect(items).toEqual([
+      {
+        id: "q-1",
+        category: "文法問題",
+        sentence: "Je ___",
+        translation: "私は",
+        answer: "suis",
+        explanation: undefined,
+        distractors: ["a", "es"],
+      },
+    ]);
+  });
+});
+
+describe("数字と時刻の行の細かい規則", () => {
+  it("数字だけの1列目と、空でない2列目の行を読む", () => {
+    expect(
+      parseNumberItems(["| 1 | un |\n| 2 | |\n| 3 | - |\n| 4a | quatre |\n| 5 |", "| 10 | dix |"]),
+    ).toEqual([
+      { num: 1, spelling: "un" },
+      { num: 10, spelling: "dix" },
+    ]);
+  });
+
+  it("時刻だけの1列目の行を読み、補足が無ければ空にし、言い方の無い行は飛ばす", () => {
+    expect(
+      parseTimeItems(
+        [
+          "| 10:30 | dix heures et demie /  / dix heures trente |",
+          "| x10:30 | a |",
+          "| 10:30x | a |",
+          "| 11:00 |  |",
+          "| 9:00 |",
+        ].join("\n"),
+      ),
+    ).toEqual([{ time: "10:30", answers: ["dix heures et demie", "dix heures trente"], note: "" }]);
+  });
+});
