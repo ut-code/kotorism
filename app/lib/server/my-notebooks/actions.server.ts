@@ -102,12 +102,7 @@ async function topListPosition(userId: string) {
 // 全体共有のお気に入りを付ける・外す。作成者は単語帳のお気に入りと揃え、共有中でお気に入りのときだけ残す
 export function setCommunityFavorite(notebookId: string, userId: string, keep: boolean) {
   return keep
-    ? db
-        .insert(communityNotebookFavorites)
-        .values({ notebookId, userId })
-        .onConflictDoNothing({
-          target: [communityNotebookFavorites.notebookId, communityNotebookFavorites.userId],
-        })
+    ? db.insert(communityNotebookFavorites).values({ notebookId, userId }).onConflictDoNothing()
     : db
         .delete(communityNotebookFavorites)
         .where(
@@ -842,7 +837,9 @@ export async function toggleStar(cardId: string, notebookId: string) {
   });
   await upsertCardProgress(
     { cardId, userId: user.id, starred: true, starCount: 1 },
-    progress?.starred ? { starred: false } : { starred: true, starCount: sql`${cardProgress.starCount} + 1` },
+    progress?.starred
+      ? { starred: false }
+      : { starred: true, starCount: sql`${cardProgress.starCount} + 1` },
   );
 
   // 通常の暗記学習（全件）は並び順・件数が変わらないので再検証してよい
