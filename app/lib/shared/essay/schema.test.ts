@@ -51,3 +51,18 @@ describe("parseSubmitEssayInput", () => {
     expect(result.success === false && result.error).not.toBe("");
   });
 });
+
+describe("parseSubmitEssayInput の欄ごとのメッセージ", () => {
+  it.each([
+    ["language", 1, "言語が正しくありません。"],
+    ["topicSource", "other", "お題の指定方法が正しくありません。"],
+    ["topicId", 1, "お題が正しくありません。"],
+    ["customTopicPrompt", 1, "お題が正しくありません。"],
+    ["customTargetWordCount", "40", "分量目安が正しくありません。"],
+    ["content", 1, "作文を入力してください。"],
+    ["criteriaMax", "5", "配点が正しくありません。"],
+    ["criteriaMax", { ...valid.criteriaMax, grammar: "4" }, "配点が正しくありません。"],
+  ])("%s が正しくなければ、その欄のメッセージを返す", (key, value, error) => {
+    expect(parseSubmitEssayInput({ ...valid, [key]: value })).toEqual({ success: false, error });
+  });
+});

@@ -193,3 +193,33 @@ describe("getDailyStats", () => {
     });
   });
 });
+
+describe("記録の細かい規則", () => {
+  it("0秒の送信では、その日を記録しない", async () => {
+    const user = await createUser();
+    at("2026-07-01");
+    await recordStudyTime(user.id, "tab-1", section, 0);
+    expect(await getDailyStats(user.id, "2026-07-01", "2026-07-01", noFilters)).toEqual({});
+  });
+
+  it("続けて学習した日は、節目のお祝いの状態を残す", async () => {
+    const user = await createUser();
+    await studyOn(user.id, "2026-07-01");
+    await db
+      .update(studyStreaks)
+      .set({ celebratedStreak: 10 })
+      .where(eq(studyStreaks.userId, user.id));
+    await studyOn(user.id, "2026-07-02");
+    expect((await streakOf(user.id))?.celebratedStreak).toBe(10);
+  });
+
+  it("記録が無いユーザーの連続日数は、60秒未満しか開いていない日を学習した日に数えない", async () => {
+    const user = await createUser();
+    await studyOn(user.id, "2026-07-01");
+    at("2026-07-02");
+    await recordStudyTime(user.id, "tab-1", section, 30);
+    await db.delete(studyStreaks).where(eq(studyStreaks.userId, user.id));
+    await studyOn(user.id, "2026-07-03");
+    expect(await streakOf(user.id)).toMatchObject({ currentStreak: 1 });
+  });
+});

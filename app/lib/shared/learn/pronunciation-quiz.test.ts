@@ -8,6 +8,7 @@ import {
 import { BLANK, type GrammarUnitDef } from "./grammar-quiz";
 import {
   findPronunciationProblems,
+  PRONUNCIATION_KINDS,
   speechForChoice,
   type PronunciationQuestion,
 } from "./pronunciation-quiz";
@@ -62,32 +63,67 @@ describe("findPronunciationProblems", () => {
   });
 
   it("id の重複・解説の欠落・知らない単元タグを見つける", () => {
-    expect(problems([listening({ id: "x" }), rule({ id: "x" })])).toHaveLength(1);
-    expect(problems([rule({ explanation: " " })])).toHaveLength(1);
-    expect(problems([rule({ units: ["unknown"] })])).toHaveLength(1);
-    expect(problems([rule({ units: [] })])).toHaveLength(1);
+    expect(problems([listening({ id: "x" }), rule({ id: "x" })])).toEqual([
+      "x: id が重複しています",
+    ]);
+    expect(problems([rule({ explanation: " " })])).toEqual(["r1: 解説がありません"]);
+    expect(problems([rule({ units: ["liaison", "unknown"] })])).toEqual([
+      "r1: 知らない単元タグがあります",
+    ]);
+    expect(problems([rule({ units: [] })])).toEqual(["r1: 単元タグがありません"]);
   });
 
   it("選択肢が4つでない・重複する・正解を含まない問題を見つける", () => {
-    expect(problems([rule({ choices: ["[z]", "[s]", "[ks]"] })])).toHaveLength(1);
-    expect(problems([rule({ choices: ["[z]", "[z]", "[ks]", "x"] })])).toHaveLength(1);
-    expect(problems([rule({ answer: "[ʃ]" })])).toHaveLength(1);
+    expect(problems([rule({ choices: ["[z]", "[s]", "[ks]"] })])).toEqual([
+      "r1: 選択肢が4つではありません",
+    ]);
+    expect(problems([rule({ choices: ["[z]", "[z]", "[ks]", "x"] })])).toEqual([
+      "r1: 選択肢が重複しています",
+    ]);
+    expect(problems([rule({ answer: "[ʃ]" })])).toEqual(["r1: 正解が選択肢にありません"]);
   });
 
   it("聞き取り: 空欄がちょうど1つで、正解を入れると読み上げる語になる", () => {
-    expect(problems([listening({ prompt: "pain" })])).toHaveLength(1);
-    expect(problems([listening({ speech: "pont" })])).toHaveLength(1);
-    expect(problems([listening({ speech: undefined })])).toHaveLength(1);
+    expect(problems([listening({ prompt: "pain" })])).toEqual([
+      "l1: 空欄がちょうど1つではありません",
+    ]);
+    expect(problems([listening({ speech: "pont" })])).toEqual([
+      "l1: 空欄に正解を入れても読み上げる語になりません",
+    ]);
+    expect(problems([listening({ speech: undefined })])).toEqual(["l1: 読み上げる語がありません"]);
   });
 
   it("読み方: どの選択肢にも別々の読み上げがあり、正解はその語自体を読み上げる", () => {
-    expect(problems([reading({ choiceSpeech: ["bonne", "bon", "boune"] })])).toHaveLength(1);
-    expect(problems([reading({ choiceSpeech: ["bonne", "bon", "bon", "bune"] })])).toHaveLength(1);
-    expect(problems([reading({ choiceSpeech: ["bone", "bon", "boune", "bune"] })])).toHaveLength(1);
+    expect(problems([reading({ choiceSpeech: ["bonne", "bon", "boune"] })])).toEqual([
+      "d1: 選択肢の読み上げが選択肢と同じ数ではありません",
+    ]);
+    expect(problems([reading({ choiceSpeech: undefined })])).toEqual([
+      "d1: 選択肢の読み上げが選択肢と同じ数ではありません",
+    ]);
+    expect(problems([reading({ choiceSpeech: ["bonne", "bon", "bon", "bune"] })])).toEqual([
+      "d1: 選択肢の読み上げが重複しています",
+    ]);
+    expect(problems([reading({ choiceSpeech: ["bone", "bon", "boune", "bune"] })])).toEqual([
+      "d1: 正解の選択肢が問題の語そのものを読み上げません",
+    ]);
   });
 
   it("ルール: 読み上げを持たない", () => {
-    expect(problems([rule({ speech: "x" })])).toHaveLength(1);
+    expect(problems([rule({ speech: "x" })])).toEqual(["r1: ルールの問題に読み上げがあります"]);
+    expect(problems([rule({ choiceSpeech: ["a", "b", "c", "d"] })])).toEqual([
+      "r1: ルールの問題に読み上げがあります",
+    ]);
+  });
+});
+
+describe("PRONUNCIATION_KINDS", () => {
+  it("3つの形式に、重ならない名前と説明がある", () => {
+    expect(PRONUNCIATION_KINDS.map((k) => k.id)).toEqual(["listening", "rule", "reading"]);
+    for (const key of ["label", "sub"] as const) {
+      const texts = PRONUNCIATION_KINDS.map((k) => k[key]);
+      expect(texts.every((t) => t.length > 0)).toBe(true);
+      expect(new Set(texts).size).toBe(texts.length);
+    }
   });
 });
 

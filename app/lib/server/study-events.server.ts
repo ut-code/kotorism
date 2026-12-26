@@ -195,7 +195,7 @@ async function touchStreak(userId: string, day: string) {
     await db
       .insert(studyStreaks)
       .values({ userId, currentStreak: current, longestStreak: current, lastStudyDay: day })
-      .onConflictDoNothing({ target: studyStreaks.userId });
+      .onConflictDoNothing();
     return;
   }
   if (streak.lastStudyDay >= day) return;
@@ -235,7 +235,7 @@ export async function getPendingCelebration(userId: string): Promise<number | nu
   if (!streak || streak.lastStudyDay < addDays(today, -1)) return null;
   const milestone =
     Math.floor(streak.currentStreak / STREAK_MILESTONE_INTERVAL) * STREAK_MILESTONE_INTERVAL;
-  return milestone > 0 && milestone > streak.celebratedStreak ? milestone : null;
+  return milestone > streak.celebratedStreak ? milestone : null;
 }
 
 // お祝いメッセージを閉じたときに呼び、同じ節目を二度表示しないようにする
@@ -397,16 +397,11 @@ export async function getPeriodDetail(
     .from(notebooksTable)
     .where(and(inArray(notebooksTable.id, deckIds), accessibleBy(userId)));
   const deckTitles = new Map(decks.map((deck) => [deck.id, deck.title]));
-  // 削除した単語帳は、削除時に控えた名前で出す
+  // 削除した単語帳は、削除時に控えた名前で出す（今も開ける単語帳は describeMaterial がそちらの名前を先に使う）
   const deletedDecks = await db
     .select({ id: deletedNotebooks.id, title: deletedNotebooks.title })
     .from(deletedNotebooks)
-    .where(
-      inArray(
-        deletedNotebooks.id,
-        deckIds.filter((id) => !deckTitles.has(id)),
-      ),
-    );
+    .where(inArray(deletedNotebooks.id, deckIds));
   const deletedTitles = new Map(deletedDecks.map((deck) => [deck.id, deck.title]));
 
   const materials = new Map<string, PeriodMaterial>();

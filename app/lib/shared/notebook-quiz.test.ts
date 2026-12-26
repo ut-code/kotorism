@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 import {
   buildNotebookQuizQuestions,
@@ -9,6 +9,7 @@ import {
   quizRoundSizeOptions,
   quizSupport,
   quizTargetCards,
+  shuffleQuizItems,
   toggleQuizStar,
 } from "./notebook-quiz";
 
@@ -216,5 +217,111 @@ describe("クイズの問題数", () => {
     expect(effectiveQuizRoundSize(10, 10)).toBe(0);
     expect(effectiveQuizRoundSize(10, 11)).toBe(10);
     expect(effectiveQuizRoundSize(0, 30)).toBe(0);
+  });
+});
+
+describe("クイズの細かい規則", () => {
+  const withRandom = <T>(value: number, run: () => T): T => {
+    const spy = spyOn(Math, "random").mockReturnValue(value);
+    try {
+      return run();
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  const card = (id: string, rows: Record<string, string>[]) => ({ id, head: id, rows });
+
+  it("テンプレートの列は、どれも「単語」「意味」から始まり、空の列名や重なりが無い", () => {
+    for (const columns of Object.values(NOTEBOOK_TEMPLATE_COLUMNS)) {
+      expect(columns.slice(0, 2)).toEqual(["単語", "意味"]);
+      expect(columns.every((name) => name.length > 0)).toBe(true);
+      expect(new Set(columns).size).toBe(columns.length);
+    }
+  });
+
+  it("中国語の単語帳でも、拼音の列が無ければルビを付けない", () => {
+    expect(quizSupport(英語, "意味", "chinese")?.rubyColumn).toBeNull();
+  });
+
+  it("選択肢と出題の順を Fisher-Yates で混ぜる", () => {
+    expect(withRandom(0.5, () => shuffleQuizItems(["a", "b", "c", "d"]))).toEqual([
+      "a",
+      "d",
+      "b",
+      "c",
+    ]);
+  });
+
+  it("ヒントは、その答えの組のものだけを集める", () => {
+    const rows = [
+      { 意味: "猫", 例: "un chat" },
+      { 意味: "犬", 例: "un chien" },
+      { 意味: "猫", 例: "le chat" },
+    ];
+    expect(quizHint(rows, "意味", "猫", "例")).toBe("un chat、le chat");
+  });
+
+  it("問題文か答えの欠けた組は出さず、ヒントの列が無ければヒントは空", () => {
+    const questions = buildNotebookQuizQuestions(
+      [card("c1", [{ 単語: "chat", 意味: "猫" }, { 単語: "chien" }, { 意味: "鳥" }])],
+      [card("c1", [{ 単語: "chat", 意味: "猫" }, { 単語: "chien" }, { 意味: "鳥" }])],
+      "単語",
+      "意味",
+      0,
+      null,
+      null,
+    );
+    expect(questions.map((q) => [q.prompt, q.answer, q.hint, q.ruby])).toEqual([
+      ["chat", "猫", "", ""],
+    ]);
+  });
+
+  it("選択肢は答えを含めて4つで、答えの無い組から空の選択肢を作らない", () => {
+    const cards = [
+      card("a", [{ 単語: "a", 意味: "A" }]),
+      card("b", [{ 単語: "b", 意味: "B" }]),
+      card("c", [{ 単語: "c", 意味: "C" }]),
+      card("d", [{ 単語: "d", 意味: "D" }]),
+      card("e", [{ 単語: "e", 意味: "E" }]),
+      card("x", [{ 単語: "x" }]),
+    ];
+    const [question] = withRandom(0, () =>
+      buildNotebookQuizQuestions(cards, [cards[0]], "単語", "意味", 0, null, null),
+    );
+    expect(question.choices).toHaveLength(4);
+    expect(new Set(question.choices)).toEqual(new Set(["A", "C", "D", "E"]));
+  });
+
+  it("問題数を決めると、混ぜた順でその数だけ出す", () => {
+    const cards = ["p1", "p2", "p3"].map((id) => card(id, [{ 単語: id, 意味: id.toUpperCase() }]));
+    const questions = withRandom(0, () =>
+      buildNotebookQuizQuestions(cards, cards, "単語", "意味", 1, null, null),
+    );
+    expect(questions.map((q) => q.prompt)).toEqual(["p2"]);
+  });
+});
+
+describe("クイズの細かい規則（続き）", () => {
+  const card = (id: string, rows: Record<string, string>[]) => ({ id, head: id, rows });
+
+  it("中国語でない単語帳には、列が中国語のテンプレートでもルビを付けない", () => {
+    expect(quizSupport(中国語, "意味", "french")?.rubyColumn).toBeNull();
+  });
+
+  it("ヒントの欠けた組は、ヒントに入れない", () => {
+    expect(quizHint([{ 意味: "猫", 例: "un chat" }, { 意味: "猫" }], "意味", "猫", "例")).toBe(
+      "un chat",
+    );
+  });
+
+  it("答えの無い組は、ほかの問題の選択肢にも使わない", () => {
+    const cards = [
+      card("a", [{ 単語: "a", 意味: "A" }]),
+      card("b", [{ 単語: "b", 意味: "B" }]),
+      card("x", [{ 単語: "x" }]),
+    ];
+    const [question] = buildNotebookQuizQuestions(cards, [cards[0]], "単語", "意味", 0, null, null);
+    expect([...question.choices].sort()).toStrictEqual(["A", "B"]);
   });
 });

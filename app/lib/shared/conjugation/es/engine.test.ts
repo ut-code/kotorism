@@ -139,3 +139,105 @@ describe("formsFor (スペイン語)", () => {
     );
   });
 });
+
+describe("buildConjugation (スペイン語) の単純時制の全人称", () => {
+  it("-ar 動詞 hablar", () => {
+    const { indicativo, subjuntivo } = buildConjugation(hablar);
+    expect(indicativo.presente).toEqual([
+      "hablo",
+      "hablas",
+      "habla",
+      "hablamos",
+      "habláis",
+      "hablan",
+    ]);
+    expect(indicativo.pretéritoImperfecto).toEqual([
+      "hablaba",
+      "hablabas",
+      "hablaba",
+      "hablábamos",
+      "hablabais",
+      "hablaban",
+    ]);
+    expect(indicativo.pretéritoIndefinido).toEqual([
+      "hablé",
+      "hablaste",
+      "habló",
+      "hablamos",
+      "hablasteis",
+      "hablaron",
+    ]);
+    expect(indicativo.futuroSimple).toEqual([
+      "hablaré",
+      "hablarás",
+      "hablará",
+      "hablaremos",
+      "hablaréis",
+      "hablarán",
+    ]);
+    expect(indicativo.pasadoFuturo).toEqual([
+      "hablaría",
+      "hablarías",
+      "hablaría",
+      "hablaríamos",
+      "hablaríais",
+      "hablarían",
+    ]);
+    expect(subjuntivo.presente).toEqual([
+      "hable",
+      "hables",
+      "hable",
+      "hablemos",
+      "habléis",
+      "hablen",
+    ]);
+    expect(indicativo.pretéritoPerfectoCompuesto[0]).toBe("he hablado");
+  });
+
+  it("-er 動詞 comer と -ir 動詞 vivir", () => {
+    const comerTable = buildConjugation(comer);
+    expect(comerTable.indicativo.presente).toEqual([
+      "como",
+      "comes",
+      "come",
+      "comemos",
+      "coméis",
+      "comen",
+    ]);
+    expect(comerTable.indicativo.pretéritoImperfecto).toEqual([
+      "comía",
+      "comías",
+      "comía",
+      "comíamos",
+      "comíais",
+      "comían",
+    ]);
+    expect(comerTable.indicativo.pretéritoIndefinido).toEqual([
+      "comí",
+      "comiste",
+      "comió",
+      "comimos",
+      "comisteis",
+      "comieron",
+    ]);
+    expect(comerTable.subjuntivo.presente).toEqual([
+      "coma",
+      "comas",
+      "coma",
+      "comamos",
+      "comáis",
+      "coman",
+    ]);
+    expect(comerTable.indicativo.pretéritoPerfectoCompuesto[0]).toBe("he comido");
+
+    const vivirTable = buildConjugation(vivir);
+    expect(vivirTable.indicativo.presente).toEqual([
+      "vivo",
+      "vives",
+      "vive",
+      "vivimos",
+      "vivís",
+      "viven",
+    ]);
+  });
+});

@@ -103,3 +103,75 @@ describe("buildNumberPracticeItems", () => {
     ]);
   });
 });
+
+describe("まぎらわしさの順位", () => {
+  const counter = () => {
+    let n = 0;
+    return () => (n += 1);
+  };
+
+  it("数字は、一の位・十の位が同じで、差が10以内のものほど上にする", () => {
+    const items = [
+      num(25, "a"),
+      num(43, "b"),
+      num(13, "c"),
+      num(14, "d"),
+      num(90, "e"),
+      num(33, "f"),
+    ];
+    expect(pickDistractors(num(23, "x"), items, 6, counter())).toEqual([
+      "a",
+      "c",
+      "f",
+      "b",
+      "d",
+      "e",
+    ]);
+  });
+
+  it("時刻は、12時間制の時と分が同じものほど上にする", () => {
+    const items = [time("8:30", "a"), time("19:00", "b"), time("19:30", "c"), time("10:15", "d")];
+    expect(pickDistractors(time("7:30", "x"), items, 4, counter())).toEqual(["c", "a", "b", "d"]);
+  });
+
+  it("同じ種類の、自分以外の問題から選ぶ", () => {
+    const target = num(7, "sept");
+    const items = [target, time("7:00", "sept heures"), num(8, "huit")];
+    expect(pickDistractors(target, items, 3)).toEqual(["huit"]);
+  });
+});
+
+describe("別の言い方の表示", () => {
+  it("別の言い方があるときだけ、答え合わせのあとに並べて出す", () => {
+    const [withAlternatives, single] = buildNumberPracticeItems(
+      [],
+      [
+        { time: "7:30", answers: ["halb acht", "sieben Uhr dreißig", "sieben dreißig"], note: "" },
+        { time: "8:00", answers: ["acht Uhr"], note: "朝" },
+      ],
+    );
+    expect(withAlternatives.explanation).toBe("ほかの言い方: sieben Uhr dreißig / sieben dreißig");
+    expect(single.explanation).toBeUndefined();
+    expect(single.note).toBe("朝");
+  });
+
+  it("間の空白がいくつ続いても、1つとして比べる", () => {
+    expect(
+      matchesAnyAnswer("sieben  Uhr   dreißig", { ...time("7:30", "sieben Uhr dreißig") }),
+    ).toBe(true);
+  });
+});
+
+describe("答え合わせと同点の並び（続き）", () => {
+  it("空白を詰めて書いた答えは、別の答えとして扱う", () => {
+    expect(matchesAnyAnswer("halbacht", time("7:30", "halb acht"))).toBe(false);
+  });
+
+  it("まぎらわしさが同じなら、random の小さいものから選ぶ", () => {
+    const values = [0.9, 0.1];
+    let i = 0;
+    expect(
+      pickDistractors(num(23, "x"), [num(25, "a"), num(24, "b")], 2, () => values[i++]),
+    ).toEqual(["b", "a"]);
+  });
+});

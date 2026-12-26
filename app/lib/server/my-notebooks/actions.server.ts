@@ -18,7 +18,6 @@ import {
 } from "@/lib/server/notebook-access.server";
 import { notFound } from "@/lib/server/http.server";
 import { ExcelParseError, parseExcelWorkbook } from "@/lib/shared/excel";
-import { EXCEL_UPLOAD_SIZE_ERROR, MAX_EXCEL_UPLOAD_SIZE } from "@/lib/shared/excel-constraints";
 import { normalizeCardData, type CardData } from "@/lib/shared/card-data";
 import {
   DEFAULT_HEAD_COLUMN,
@@ -103,12 +102,7 @@ async function topListPosition(userId: string) {
 // 全体共有のお気に入りを付ける・外す。作成者は単語帳のお気に入りと揃え、共有中でお気に入りのときだけ残す
 export function setCommunityFavorite(notebookId: string, userId: string, keep: boolean) {
   return keep
-    ? db
-        .insert(communityNotebookFavorites)
-        .values({ notebookId, userId })
-        .onConflictDoNothing({
-          target: [communityNotebookFavorites.notebookId, communityNotebookFavorites.userId],
-        })
+    ? db.insert(communityNotebookFavorites).values({ notebookId, userId }).onConflictDoNothing()
     : db
         .delete(communityNotebookFavorites)
         .where(
@@ -209,9 +203,6 @@ export async function importCardsFromExcel(
   if (!(file instanceof File) || file.size === 0) {
     return { error: "Excelファイル（.xlsx）を選択してください。" };
   }
-  if (file.size > MAX_EXCEL_UPLOAD_SIZE) {
-    return { error: EXCEL_UPLOAD_SIZE_ERROR };
-  }
 
   const existingColumns = await loadColumns(notebookId);
 
@@ -279,7 +270,7 @@ export async function copySharedNotebook(notebookId: string): Promise<never> {
   const user = await requireUser();
   const source = await db.query.notebooks.findFirst({
     where: eq(notebooksTable.id, notebookId),
-    with: { cards: { orderBy: asc(cardsTable.position) } },
+    with: { cards: true },
   });
   if (!source) notFound();
   await requireNotebookShareAccess(source);
@@ -844,11 +835,11 @@ export async function toggleStar(cardId: string, notebookId: string) {
     where: and(eq(cardProgress.cardId, cardId), eq(cardProgress.userId, user.id)),
     columns: { starred: true },
   });
-  const starred = progress?.starred ?? false;
-
   await upsertCardProgress(
     { cardId, userId: user.id, starred: true, starCount: 1 },
-    starred ? { starred: false } : { starred: true, starCount: sql`${cardProgress.starCount} + 1` },
+    progress?.starred
+      ? { starred: false }
+      : { starred: true, starCount: sql`${cardProgress.starCount} + 1` },
   );
 
   // 通常の暗記学習（全件）は並び順・件数が変わらないので再検証してよい
