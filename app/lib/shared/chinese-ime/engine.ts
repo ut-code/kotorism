@@ -186,8 +186,7 @@ export function handleImeAction(state: ImeState, action: ImeKeyAction): ImeState
 
     case "space": {
       if (state.candidates.length > 0) {
-        const candidate = state.candidates[state.selectedIndex] ?? state.candidates[0];
-        return commitCandidate(state, candidate);
+        return commitCandidate(state, state.candidates[state.selectedIndex]);
       }
       if (state.rawInput) {
         // 候補がない場合はアルファベットをそのまま確定
@@ -225,7 +224,7 @@ export function handleImeAction(state: ImeState, action: ImeKeyAction): ImeState
 
     case "enter": {
       if (state.candidates.length > 0) {
-        return commitCandidate(state, state.candidates[state.selectedIndex] ?? state.candidates[0]);
+        return commitCandidate(state, state.candidates[state.selectedIndex]);
       }
       if (state.rawInput) {
         return {
