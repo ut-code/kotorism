@@ -24,3 +24,11 @@ describe("footerVariant", () => {
     expect(footerVariant(path)).toBe("none");
   });
 });
+
+describe("練習画面の見分け方", () => {
+  it("パスの先頭から末尾までが練習画面の形のときだけ、フッターを出さない", () => {
+    expect(footerVariant("/my-notebooks/n1/study/")).toBe("none");
+    expect(footerVariant("/x/my-notebooks/n1/study")).not.toBe("none");
+    expect(footerVariant("/my-notebooks/n1/study/extra")).not.toBe("none");
+  });
+});
