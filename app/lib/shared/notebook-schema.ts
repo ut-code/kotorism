@@ -69,10 +69,7 @@ const communitySharingSettingsSchema = z
   })
   .refine(
     ({ isCommunityShared, allowCommunityEdits }) => isCommunityShared || !allowCommunityEdits,
-    {
-      path: ["allowCommunityEdits"],
-      message: "全体共有を有効にしてから編集を許可してください。",
-    },
+    { message: "全体共有を有効にしてから編集を許可してください。" },
   );
 export const parseCommunitySharingSettings = (
   input: unknown,
