@@ -1,27 +1,76 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 
-import { DEFAULT_STAR_COLORS, starColorFor } from "./star-colors";
+import {
+  DEFAULT_STAR_COLORS,
+  loadStarColors,
+  saveStarColors,
+  STAR_COLOR_LABELS,
+  STAR_COLOR_LEVELS,
+  starColorFor,
+} from "./star-colors";
 
-describe("starColorFor", () => {
-  const colors = { level1: "#111", level2: "#222", level3: "#333" };
+const globals = globalThis as unknown as Record<string, unknown>;
 
-  it("0 回以下は色分け対象外", () => {
-    expect(starColorFor(0, colors)).toBeUndefined();
-    expect(starColorFor(-1, colors)).toBeUndefined();
-  });
+function withStorage(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial));
+  globals.window = {
+    localStorage: {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => data.set(key, value),
+    },
+  };
+  return data;
+}
 
-  it("1 回目・2 回目・3 回目以降で色が変わる", () => {
-    expect(starColorFor(1, colors)).toBe("#111");
-    expect(starColorFor(2, colors)).toBe("#222");
-    expect(starColorFor(3, colors)).toBe("#333");
-    expect(starColorFor(99, colors)).toBe("#333");
-  });
+afterEach(() => {
+  delete globals.window;
 });
 
-describe("DEFAULT_STAR_COLORS", () => {
-  it("すべて 16 進カラーコードとして妥当", () => {
+describe("★の色の段階", () => {
+  it("3段階に、重ならない名前がある", () => {
+    expect(STAR_COLOR_LEVELS).toEqual(["level1", "level2", "level3"]);
+    const labels = STAR_COLOR_LEVELS.map((level) => STAR_COLOR_LABELS[level]);
+    expect(labels.every((label) => label.length > 0)).toBe(true);
+    expect(new Set(labels).size).toBe(3);
+  });
+
+  it("回数に応じて色を選び、0回なら色を付けない", () => {
+    const colors = { level1: "#1", level2: "#2", level3: "#3" };
+    expect([-1, 0, 1, 2, 3, 9].map((n) => starColorFor(n, colors))).toEqual([
+      undefined,
+      undefined,
+      "#1",
+      "#2",
+      "#3",
+      "#3",
+    ]);
+  });
+
+  it("既定の色は、どれも16進カラーコード", () => {
     for (const color of Object.values(DEFAULT_STAR_COLORS)) {
       expect(color).toMatch(/^#[0-9a-f]{6}$/i);
     }
+  });
+});
+
+describe("色の保存と読み込み", () => {
+  it("サーバーでは既定の色を返し、保存しない", () => {
+    expect(loadStarColors()).toEqual(DEFAULT_STAR_COLORS);
+    expect(() => saveStarColors(DEFAULT_STAR_COLORS)).not.toThrow();
+  });
+
+  it("保存した色を、足りない段階は既定の色で補って読み込む", () => {
+    withStorage();
+    saveStarColors({ ...DEFAULT_STAR_COLORS, level2: "#000000" });
+    expect(loadStarColors()).toEqual({ ...DEFAULT_STAR_COLORS, level2: "#000000" });
+    withStorage({ "vocabook:starColors": JSON.stringify({ level3: "#ffffff" }) });
+    expect(loadStarColors()).toEqual({ ...DEFAULT_STAR_COLORS, level3: "#ffffff" });
+  });
+
+  it("保存が無い・壊れているときは既定の色にする", () => {
+    withStorage();
+    expect(loadStarColors()).toEqual(DEFAULT_STAR_COLORS);
+    withStorage({ "vocabook:starColors": "{broken" });
+    expect(loadStarColors()).toEqual(DEFAULT_STAR_COLORS);
   });
 });
