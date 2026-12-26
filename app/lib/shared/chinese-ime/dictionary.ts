@@ -52,10 +52,7 @@ export function convertSentence(rawInput: string): string | null {
 
     // アポストロフィをスキップ
     let start = i;
-    if (raw[start] === "'") {
-      start++;
-      if (start >= n) continue;
-    }
+    if (raw[start] === "'") start++;
 
     // start から始まる可能な音節を探す
     for (let len1 = 1; len1 <= Math.min(n - start, 6); len1++) {
@@ -84,7 +81,7 @@ export function convertSentence(rawInput: string): string | null {
 
       // 2音節単語
       let start2 = end1;
-      if (start2 < n && raw[start2] === "'") start2++;
+      if (raw[start2] === "'") start2++;
       for (let len2 = 1; len2 <= Math.min(n - start2, 6); len2++) {
         const end2 = start2 + len2;
         const syl2 = raw.slice(start2, end2);
@@ -105,7 +102,7 @@ export function convertSentence(rawInput: string): string | null {
 
         // 3音節単語
         let start3 = end2;
-        if (start3 < n && raw[start3] === "'") start3++;
+        if (raw[start3] === "'") start3++;
         for (let len3 = 1; len3 <= Math.min(n - start3, 6); len3++) {
           const end3 = start3 + len3;
           const syl3 = raw.slice(start3, end3);
@@ -126,7 +123,7 @@ export function convertSentence(rawInput: string): string | null {
 
           // 4音節単語
           let start4 = end3;
-          if (start4 < n && raw[start4] === "'") start4++;
+          if (raw[start4] === "'") start4++;
           for (let len4 = 1; len4 <= Math.min(n - start4, 6); len4++) {
             const end4 = start4 + len4;
             const syl4 = raw.slice(start4, end4);
