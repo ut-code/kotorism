@@ -235,7 +235,7 @@ export async function getPendingCelebration(userId: string): Promise<number | nu
   if (!streak || streak.lastStudyDay < addDays(today, -1)) return null;
   const milestone =
     Math.floor(streak.currentStreak / STREAK_MILESTONE_INTERVAL) * STREAK_MILESTONE_INTERVAL;
-  return milestone > 0 && milestone > streak.celebratedStreak ? milestone : null;
+  return milestone > streak.celebratedStreak ? milestone : null;
 }
 
 // お祝いメッセージを閉じたときに呼び、同じ節目を二度表示しないようにする
