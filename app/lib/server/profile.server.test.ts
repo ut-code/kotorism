@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { users } from "@/lib/server/db/schema";
 import { updateDisplayName } from "@/lib/server/profile.server";
-import { applyMigrations, createUser } from "@/lib/server/test/db";
+import { applyMigrations, createUser, getRow } from "@/lib/server/test/db";
 
 beforeAll(async () => {
   await applyMigrations();
@@ -15,10 +15,8 @@ describe("updateDisplayName", () => {
 
     expect(await updateDisplayName(me.id, "  たなか ")).toEqual({ success: true, data: "たなか" });
 
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: me.id } })).name).toBe("たなか");
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: other.id } })).name).toBe(
-      other.name,
-    );
+    expect((await getRow(users, { id: me.id })).name).toBe("たなか");
+    expect((await getRow(users, { id: other.id })).name).toBe(other.name);
   });
 
   it("空の名前は保存せず、エラーを返す", async () => {
@@ -28,6 +26,6 @@ describe("updateDisplayName", () => {
       success: false,
       error: "名前を入力してください。",
     });
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: me.id } })).name).toBe(me.name);
+    expect((await getRow(users, { id: me.id })).name).toBe(me.name);
   });
 });

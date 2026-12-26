@@ -1,6 +1,6 @@
 // 学習教材（/learn/[language]/[sectionSlug]）の「苦手管理モード」で使う、
 // セクション単位の間隔反復（SRS）状態遷移ロジック。
-// Prisma/Next.jsに依存しない純粋関数にし、サーバー側（actions.ts）とクライアント側
+// DB/Next.jsに依存しない純粋関数にし、サーバー側（actions.ts）とクライアント側
 // （SectionCard.tsx / ConjugationPractice.tsx の楽観的更新）で同じ計算を共有できるようにする。
 
 // Leitner式の箱番号（0〜6）ごとの復習間隔（日数）。「正解」または「復習済みにする」操作のたびに

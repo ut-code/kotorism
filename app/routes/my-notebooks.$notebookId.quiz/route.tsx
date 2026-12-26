@@ -1,7 +1,8 @@
 import Link from "@/components/Link";
 import { notFound } from "@/lib/server/http.server";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { orThrow } from "@/lib/server/db/rows.server";
+import { findCardProgress, findNotebookWithCards } from "@/lib/server/notebook-queries.server";
 import { requireUser } from "@/lib/server/session.server";
 import { getNotebookRole } from "@/lib/server/notebook-access.server";
 import { normalizeCardData } from "@/lib/shared/card-data";
@@ -20,16 +21,10 @@ export async function loader({ params }: Route.LoaderArgs) {
     notFound();
   }
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    include: { cards: { orderBy: { position: "asc" } } },
-  });
+  const notebook = orThrow(await findNotebookWithCards(notebookId));
 
   // ★はユーザーごとに独立しているため、自分の進捗だけを取得してカードにマージする
-  const progressRows = await prisma.cardProgress.findMany({
-    where: { userId: user.id, card: { notebookId } },
-    select: { cardId: true, starred: true, starCount: true },
-  });
+  const progressRows = await findCardProgress(user.id, notebookId);
   const progressByCardId = new Map(progressRows.map((progress) => [progress.cardId, progress]));
 
   const columns = normalizeColumns(notebook.columns);

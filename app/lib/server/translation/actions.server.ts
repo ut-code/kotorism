@@ -1,5 +1,7 @@
-import { prisma } from "@/lib/server/prisma.server";
-import type { Prisma } from "@/generated/prisma/client";
+import { and, desc, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { translationSubmissions } from "@/lib/server/db/schema";
 import { getCurrentUser, requireUser } from "@/lib/server/session.server";
 import { getLanguage } from "@/lib/shared/learn/languages";
 import { getTranslationProblem } from "../../shared/translation/problems";
@@ -28,11 +30,17 @@ export async function getTranslationHistory(
     return { isLoggedIn: false, submissions: [] };
   }
 
-  const rows = await prisma.translationSubmission.findMany({
-    where: { userId: user.id, language },
-    orderBy: { createdAt: "desc" },
-    take: HISTORY_LIMIT,
-  });
+  const rows = await db
+    .select()
+    .from(translationSubmissions)
+    .where(
+      and(
+        eq(translationSubmissions.userId, user.id),
+        eq(translationSubmissions.language, language),
+      ),
+    )
+    .orderBy(desc(translationSubmissions.createdAt))
+    .limit(HISTORY_LIMIT);
 
   return { isLoggedIn: true, submissions: rows.map(toTranslationSubmissionDTO) };
 }
@@ -120,8 +128,9 @@ export async function submitTranslation(rawInput: unknown): Promise<SubmitTransl
     };
   }
 
-  const row = await prisma.translationSubmission.create({
-    data: {
+  const [row] = await db
+    .insert(translationSubmissions)
+    .values({
       userId: user.id,
       language: language.languageSlug,
       problemSource: input.problemSource,
@@ -130,10 +139,10 @@ export async function submitTranslation(rawInput: unknown): Promise<SubmitTransl
       sourceText,
       referenceTranslation,
       content,
-      feedback: graded.feedback as unknown as Prisma.InputJsonValue,
+      feedback: graded.feedback,
       model: graded.model,
-    },
-  });
+    })
+    .returning();
 
   await recordStudyEvent(user.id, {
     eventType: "translation",

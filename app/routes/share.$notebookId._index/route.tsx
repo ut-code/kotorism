@@ -3,7 +3,7 @@ import { Form } from "react-router";
 import Link from "@/components/Link";
 import { notFound } from "@/lib/server/http.server";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { findNotebookWithCards } from "@/lib/server/notebook-queries.server";
 import { copySharedNotebook } from "@/lib/server/my-notebooks/actions.server";
 import { getNotebookRole, requireNotebookShareAccess } from "@/lib/server/notebook-access.server";
 import { getCurrentUser } from "@/lib/server/session.server";
@@ -29,10 +29,7 @@ export async function loader({ params }: Route.LoaderArgs) {
   const { notebookId } = params;
 
   // リンク公開またはログインユーザー向けの全体共有が有効な単語帳だけ表示する
-  const notebook = await prisma.notebook.findUnique({
-    where: { id: notebookId },
-    include: { cards: { orderBy: { position: "asc" } } },
-  });
+  const notebook = await findNotebookWithCards(notebookId);
 
   if (!notebook) {
     notFound();

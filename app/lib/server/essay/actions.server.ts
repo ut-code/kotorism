@@ -1,5 +1,7 @@
-import { prisma } from "@/lib/server/prisma.server";
-import type { Prisma } from "@/generated/prisma/client";
+import { and, desc, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { essaySubmissions } from "@/lib/server/db/schema";
 import { getCurrentUser, requireUser } from "@/lib/server/session.server";
 import { getLanguage } from "@/lib/shared/learn/languages";
 import { getEssayTopic } from "../../shared/essay/topics";
@@ -32,11 +34,12 @@ export async function getEssayHistory(
     return { isLoggedIn: false, submissions: [] };
   }
 
-  const rows = await prisma.essaySubmission.findMany({
-    where: { userId: user.id, language },
-    orderBy: { createdAt: "desc" },
-    take: HISTORY_LIMIT,
-  });
+  const rows = await db
+    .select()
+    .from(essaySubmissions)
+    .where(and(eq(essaySubmissions.userId, user.id), eq(essaySubmissions.language, language)))
+    .orderBy(desc(essaySubmissions.createdAt))
+    .limit(HISTORY_LIMIT);
 
   return { isLoggedIn: true, submissions: rows.map(toEssaySubmissionDTO) };
 }
@@ -136,8 +139,9 @@ export async function submitEssay(rawInput: unknown): Promise<SubmitEssayResult>
     };
   }
 
-  const row = await prisma.essaySubmission.create({
-    data: {
+  const [row] = await db
+    .insert(essaySubmissions)
+    .values({
       userId: user.id,
       language: language.languageSlug,
       topicSource: input.topicSource,
@@ -145,10 +149,10 @@ export async function submitEssay(rawInput: unknown): Promise<SubmitEssayResult>
       topicPrompt,
       targetWordCount,
       content,
-      feedback: graded.feedback as unknown as Prisma.InputJsonValue,
+      feedback: graded.feedback,
       model: graded.model,
-    },
-  });
+    })
+    .returning();
 
   await recordStudyEvent(user.id, {
     eventType: "essay",

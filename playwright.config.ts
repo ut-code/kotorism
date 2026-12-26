@@ -31,7 +31,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `rm -f "${dbFile}" && bun run build && bunx prisma migrate deploy && PORT=${port} bun --bun react-router-serve ./build/server/index.js`,
+    command: `rm -f "${dbFile}" && bun run build && bun scripts/migrate.ts && PORT=${port} bun --bun react-router-serve ./build/server/index.js`,
     url: `${baseURL}/login`,
     timeout: 180_000,
     reuseExistingServer: false,

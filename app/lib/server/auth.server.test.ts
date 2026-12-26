@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "bun:test";
 
-import { prisma } from "@/lib/server/prisma.server";
-import { applyMigrations, createUser } from "@/lib/server/test/db";
+import { accounts, sessions } from "@/lib/server/db/schema";
+import { applyMigrations, createUser, getRow, getRows } from "@/lib/server/test/db";
 
 // パスワード登録でセッションを作るため、auth.server を読み込む前に有効にしておく
 vi.stubEnv("PASSWORD_SIGNUP", "true");
@@ -18,9 +18,9 @@ describe("使わない個人情報を DB に保存しない", () => {
       headers: new Headers({ "x-forwarded-for": "203.0.113.1", "user-agent": "Mozilla/5.0" }),
     });
 
-    const sessions = await prisma.session.findMany({ where: { userId: user.id } });
-    expect(sessions).toHaveLength(1);
-    expect(sessions[0]).toMatchObject({ ipAddress: null, userAgent: null });
+    const saved = await getRows(sessions, { userId: user.id });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ ipAddress: null, userAgent: null });
   });
 
   it("OAuth のトークンは作成時も更新時も保存しない", async () => {
@@ -40,7 +40,7 @@ describe("使わない個人情報を DB に保存しない", () => {
     });
     await ctx.internalAdapter.updateAccount(account.id, tokens);
 
-    expect(await prisma.account.findUniqueOrThrow({ where: { id: account.id } })).toMatchObject({
+    expect(await getRow(accounts, { id: account.id })).toMatchObject({
       accessToken: null,
       refreshToken: null,
       idToken: null,

@@ -1,10 +1,13 @@
-import { prisma } from "@/lib/server/prisma.server";
+import { eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { users } from "@/lib/server/db/schema";
 import { parseDisplayName } from "@/lib/shared/display-name-schema";
 
 export async function updateDisplayName(userId: string, input: unknown) {
   const parsed = parseDisplayName(input);
   if (parsed.success) {
-    await prisma.user.update({ where: { id: userId }, data: { name: parsed.data } });
+    await db.update(users).set({ name: parsed.data }).where(eq(users.id, userId));
   }
   return parsed;
 }

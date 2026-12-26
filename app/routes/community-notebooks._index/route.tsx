@@ -3,7 +3,12 @@ import { Form } from "react-router";
 import Link from "@/components/Link";
 import PageTitle, { PAGE_MAIN_CLASS } from "@/components/PageTitle";
 import NotebookFavoriteButton from "@/components/my-notebooks/NotebookFavoriteButton";
-import { prisma } from "@/lib/server/prisma.server";
+import { and, desc, eq, exists, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
+
+import { batch, db } from "@/lib/server/db/index.server";
+import { communityNotebookFavorites, notebooks as notebooksTable } from "@/lib/server/db/schema";
+import { setCommunityFavorite } from "@/lib/server/my-notebooks/actions.server";
+import { cardCount } from "@/lib/server/notebook-queries.server";
 import { requireUser } from "@/lib/server/session.server";
 import {
   NOTEBOOK_LANGUAGES,
@@ -30,50 +35,64 @@ export async function loader({ request }: Route.LoaderArgs) {
   }
 
   const filters = filtersResult.data;
-  const where = {
-    isCommunityShared: true,
-    ...(filters.search ? { title: { contains: filters.search } } : {}),
-    ...(filters.language === "other"
-      ? {
-          OR: [{ language: null }, { language: { notIn: [...NOTEBOOK_LANGUAGES] } }],
-        }
+  const where = and(
+    eq(notebooksTable.isCommunityShared, true),
+    filters.search
+      ? sql`${notebooksTable.title} LIKE ${`%${filters.search.replace(/[\\%_]/g, "\\$&")}%`} ESCAPE '\\'`
+      : undefined,
+    filters.language === "other"
+      ? or(
+          isNull(notebooksTable.language),
+          notInArray(notebooksTable.language, [...NOTEBOOK_LANGUAGES]),
+        )
       : filters.language
-        ? { language: filters.language }
-        : {}),
-  };
+        ? eq(notebooksTable.language, filters.language)
+        : undefined,
+  );
+  const favoriteCount =
+    sql<number>`(select count(*) from ${communityNotebookFavorites} where ${communityNotebookFavorites.notebookId} = ${notebooksTable.id})`.mapWith(
+      Number,
+    );
+  const newestFirst: SQL[] = [
+    desc(notebooksTable.communitySharedAt),
+    desc(notebooksTable.createdAt),
+    desc(notebooksTable.id),
+  ];
 
   const [results, totalSharedCount] = await Promise.all([
-    prisma.notebook.findMany({
-      where,
-      orderBy:
-        filters.sortBy === "popular"
-          ? [
-              { communityFavorites: { _count: "desc" } },
-              { communitySharedAt: "desc" },
-              { createdAt: "desc" },
-              { id: "desc" },
-            ]
-          : [{ communitySharedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-      select: {
-        id: true,
-        title: true,
-        language: true,
-        userId: true,
-        favorite: true,
-        allowCommunityEdits: true,
-        communityFavorites: {
-          where: { userId: user.id },
-          select: { id: true },
-        },
-        _count: { select: { cards: true, communityFavorites: true } },
-      },
-    }),
-    prisma.notebook.count({ where: { isCommunityShared: true } }),
+    db
+      .select({
+        id: notebooksTable.id,
+        title: notebooksTable.title,
+        language: notebooksTable.language,
+        userId: notebooksTable.userId,
+        favorite: notebooksTable.favorite,
+        allowCommunityEdits: notebooksTable.allowCommunityEdits,
+        isCommunityFavorite: exists(
+          db
+            .select({ id: communityNotebookFavorites.id })
+            .from(communityNotebookFavorites)
+            .where(
+              and(
+                eq(communityNotebookFavorites.notebookId, notebooksTable.id),
+                eq(communityNotebookFavorites.userId, user.id),
+              ),
+            ),
+        ).mapWith(Boolean),
+        cardCount,
+        favoriteCount,
+      })
+      .from(notebooksTable)
+      .where(where)
+      .orderBy(
+        ...(filters.sortBy === "popular" ? [desc(favoriteCount), ...newestFirst] : newestFirst),
+      ),
+    db.$count(notebooksTable, eq(notebooksTable.isCommunityShared, true)),
   ]);
 
-  const notebooks = results.map(({ communityFavorites, userId, favorite, ...notebook }) => ({
+  const notebooks = results.map(({ isCommunityFavorite, userId, favorite, ...notebook }) => ({
     ...notebook,
-    isFavorite: userId === user.id ? favorite : communityFavorites.length > 0,
+    isFavorite: userId === user.id ? favorite : isCommunityFavorite,
     favoriteType: userId === user.id ? ("own" as const) : ("community" as const),
   }));
 
@@ -94,40 +113,24 @@ export async function action({ request }: Route.ActionArgs) {
   if (!favoriteResult.success) return { error: favoriteResult.error };
 
   const { notebookId, isFavorite } = favoriteResult.data;
-  const notebook = await prisma.notebook.findFirst({
-    where: { id: notebookId, isCommunityShared: true },
-    select: { id: true, userId: true },
+  const notebook = await db.query.notebooks.findFirst({
+    where: and(eq(notebooksTable.id, notebookId), eq(notebooksTable.isCommunityShared, true)),
+    columns: { id: true, userId: true },
   });
   if (!notebook) {
     throw new Response("Not Found", { status: 404 });
   }
 
   if (notebook.userId === user.id) {
-    await prisma.$transaction([
-      prisma.notebook.update({
-        where: { id: notebookId },
-        data: { favorite: isFavorite },
-      }),
-      isFavorite
-        ? prisma.communityNotebookFavorite.upsert({
-            where: { notebookId_userId: { notebookId, userId: user.id } },
-            create: { notebookId, userId: user.id },
-            update: {},
-          })
-        : prisma.communityNotebookFavorite.deleteMany({
-            where: { notebookId, userId: user.id },
-          }),
+    await batch([
+      db
+        .update(notebooksTable)
+        .set({ favorite: isFavorite })
+        .where(eq(notebooksTable.id, notebookId)),
+      setCommunityFavorite(notebookId, user.id, isFavorite),
     ]);
-  } else if (isFavorite) {
-    await prisma.communityNotebookFavorite.upsert({
-      where: { notebookId_userId: { notebookId, userId: user.id } },
-      create: { notebookId, userId: user.id },
-      update: {},
-    });
   } else {
-    await prisma.communityNotebookFavorite.deleteMany({
-      where: { notebookId, userId: user.id },
-    });
+    await setCommunityFavorite(notebookId, user.id, isFavorite);
   }
 
   return {};
@@ -245,8 +248,7 @@ export default function CommunityNotebookList({ loaderData }: Route.ComponentPro
                       </div>
                       <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                         {language ? NOTEBOOK_LANGUAGE_LABELS[language] : "言語未設定"} ・{" "}
-                        {notebook._count.cards}語 ・ お気に入り {notebook._count.communityFavorites}
-                        件
+                        {notebook.cardCount}語 ・ お気に入り {notebook.favoriteCount}件
                       </p>
                     </Link>
                     <NotebookFavoriteButton

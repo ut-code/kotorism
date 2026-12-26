@@ -1,7 +1,8 @@
 import { betterAuth } from "better-auth";
-import { prismaAdapter } from "@better-auth/prisma-adapter";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { db } from "@/lib/server/db/index.server";
+import * as schema from "@/lib/server/db/schema";
 import { passwordAuthEnabled } from "@/lib/shared/password-auth";
 import {
   googleProfileToUser,
@@ -10,7 +11,15 @@ import {
 } from "@/lib/shared/personal-data";
 
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, { provider: "sqlite" }),
+  database: drizzleAdapter(db, {
+    provider: "sqlite",
+    schema: {
+      user: schema.users,
+      session: schema.sessions,
+      account: schema.accounts,
+      verification: schema.verifications,
+    },
+  }),
   emailAndPassword: { enabled: passwordAuthEnabled(process.env) },
   socialProviders: {
     google: {

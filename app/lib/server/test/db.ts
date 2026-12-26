@@ -1,34 +1,39 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { and, eq, getTableColumns, isNull } from "drizzle-orm";
+import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 
-// prisma/migrations/*/migration.sql を古い順に、テスト用のインメモリ DB へ当てる
+import { db } from "@/lib/server/db/index.server";
+import { orThrow } from "@/lib/server/db/rows.server";
+import { cards, notebookShares, notebooks, users } from "@/lib/server/db/schema";
+
+// drizzle/*.sql を古い順に、テスト用の DB へ当てる
 export async function applyMigrations() {
   for (const name of readdirSync(migrationsDir).sort()) {
-    if (name.endsWith(".toml")) continue; // migration_lock.toml
-    await runMigration(name);
+    if (name.endsWith(".sql")) await runMigration(name);
   }
 }
 
-// データを書き換えるマイグレーションを、データを入れたあとでもう一度当てて確かめるために使う
-export async function runMigration(name: string) {
-  const sql = readFileSync(path.join(migrationsDir, name, "migration.sql"), "utf8");
-  for (const statement of sql.split(/;\s*\n/)) {
-    if (statement.trim()) await prisma.$executeRawUnsafe(statement);
+async function runMigration(name: string) {
+  const sql = readFileSync(path.join(migrationsDir, name), "utf8");
+  for (const statement of sql.split("--> statement-breakpoint")) {
+    if (statement.trim()) await db.run(statement);
   }
 }
 
-const migrationsDir = path.join(process.cwd(), "prisma/migrations");
+const migrationsDir = path.join(process.cwd(), "drizzle");
 
 let sequence = 0;
 const nextId = (prefix: string) => `${prefix}_${(sequence += 1)}`;
 
 export function createUser() {
   const id = nextId("user");
-  return prisma.user.create({
-    data: { id, name: id, email: `${id}@example.test` },
-  });
+  return db
+    .insert(users)
+    .values({ id, name: id, email: `${id}@example.test` })
+    .returning()
+    .get();
 }
 
 export function createNotebook(
@@ -40,24 +45,28 @@ export function createNotebook(
     language?: string | null;
   } = {},
 ) {
-  return prisma.notebook.create({
-    data: {
+  return db
+    .insert(notebooks)
+    .values({
       title: "テスト用の単語帳",
       columns: ["見出し語", "意味"],
       userId: ownerId,
       ...overrides,
-    },
-  });
+    })
+    .returning()
+    .get();
 }
 
 export function createCard(notebookId: string, head: string, position = 0) {
-  return prisma.card.create({
-    data: { notebookId, position, data: { head, rows: [{ 意味: `${head}の意味` }] } },
-  });
+  return db
+    .insert(cards)
+    .values({ notebookId, position, data: { head, rows: [{ 意味: `${head}の意味` }] } })
+    .returning()
+    .get();
 }
 
 export function addEditor(notebookId: string, userId: string) {
-  return prisma.notebookShare.create({ data: { notebookId, userId } });
+  return db.insert(notebookShares).values({ notebookId, userId }).returning().get();
 }
 
 // action が throw する redirect(Response)から、遷移先を取り出す
@@ -71,4 +80,33 @@ export async function redirectLocation(run: () => Promise<unknown>): Promise<str
     throw error;
   }
   return null;
+}
+
+type AnyTable = SQLiteTable & { $inferSelect: Record<string, unknown> };
+
+// テスト用: 列名と値の組を、すべて一致する条件にする
+function matching<T extends AnyTable>(table: T, values: Partial<T["$inferSelect"]>) {
+  const columns = getTableColumns(table) as Record<string, SQLiteColumn>;
+  return and(
+    ...Object.entries(values).map(([key, value]) =>
+      value === null ? isNull(columns[key]) : eq(columns[key], value),
+    ),
+  );
+}
+
+export function countRows<T extends AnyTable>(table: T, values: Partial<T["$inferSelect"]> = {}) {
+  return db.$count(table, matching(table, values));
+}
+
+export async function getRow<T extends AnyTable>(
+  table: T,
+  values: Partial<T["$inferSelect"]>,
+): Promise<T["$inferSelect"]> {
+  return orThrow(
+    await db.select().from(table).where(matching(table, values)).get(),
+  ) as T["$inferSelect"];
+}
+
+export function getRows<T extends AnyTable>(table: T, values: Partial<T["$inferSelect"]>) {
+  return db.select().from(table).where(matching(table, values)) as Promise<T["$inferSelect"][]>;
 }

@@ -1,7 +1,11 @@
 import { redirect, type ShouldRevalidateFunction } from "react-router";
 import { notFound } from "@/lib/server/http.server";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { and, asc, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { orThrow } from "@/lib/server/db/rows.server";
+import { cardProgress, cards, notebooks } from "@/lib/server/db/schema";
 import { requireUser } from "@/lib/server/session.server";
 import { recordNotebookView } from "@/lib/server/recent-activity.server";
 import { getNotebookRole } from "@/lib/server/notebook-access.server";
@@ -30,17 +34,26 @@ export async function loader({ params }: Route.LoaderArgs) {
   // 最近見た単語帳としてトップページに出すため、レスポンスを待たずに閲覧日時を記録する
   void recordNotebookView(user.id, notebookId).catch(console.error);
 
-  const notebook = await prisma.notebook.findUniqueOrThrow({
-    where: { id: notebookId },
-    select: { id: true, title: true, columns: true },
-  });
+  const notebook = orThrow(
+    await db.query.notebooks.findFirst({
+      where: eq(notebooks.id, notebookId),
+      columns: { id: true, title: true, columns: true },
+    }),
+  );
 
   // ★がついたカードだけを、自分（user.id）の進捗としてposition昇順で取得する
-  const progressRows = await prisma.cardProgress.findMany({
-    where: { userId: user.id, starred: true, card: { notebookId } },
-    include: { card: true },
-    orderBy: { card: { position: "asc" } },
-  });
+  const progressRows = await db
+    .select({ progress: cardProgress, card: cards })
+    .from(cardProgress)
+    .innerJoin(cards, eq(cards.id, cardProgress.cardId))
+    .where(
+      and(
+        eq(cardProgress.userId, user.id),
+        eq(cardProgress.starred, true),
+        eq(cards.notebookId, notebookId),
+      ),
+    )
+    .orderBy(asc(cards.position));
 
   // ★のついた単語が1件も無い状態では復習モードが成立しないため、単語帳のトップページへ差し戻す
   if (progressRows.length === 0) {
@@ -50,15 +63,15 @@ export async function loader({ params }: Route.LoaderArgs) {
   // 表示・フリップ・★の付け外しはすべてクライアント側のStudyDeckが担当するため、
   // ここではサーバーでDBから取得したデータをそのまま整形して渡すだけ
   const columns = normalizeColumns(notebook.columns);
-  const cards = progressRows.map((progress) => ({
-    id: progress.card.id,
-    data: normalizeCardData(progress.card.data),
+  const deck = progressRows.map(({ progress, card }) => ({
+    id: card.id,
+    data: normalizeCardData(card.data),
     starred: progress.starred,
     starCount: progress.starCount,
     viewCount: progress.viewCount,
   }));
 
-  return { notebook: { id: notebook.id, title: notebook.title }, columns, cards };
+  return { notebook: { id: notebook.id, title: notebook.title }, columns, cards: deck };
 }
 
 export default function ReviewPage({ loaderData }: Route.ComponentProps) {

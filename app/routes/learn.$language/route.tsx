@@ -1,7 +1,10 @@
 import BackLink from "@/components/learn/BackLink";
 import { notFound } from "@/lib/server/http.server";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { and, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { sectionProgress, sectionViews } from "@/lib/server/db/schema";
 import { requireUser } from "@/lib/server/session.server";
 import { SectionCard } from "@/components/learn/SectionCard";
 import { getLanguage } from "@/lib/shared/learn/languages";
@@ -21,14 +24,22 @@ export async function loader({ params }: Route.LoaderArgs) {
 
   const user = await requireUser();
   const [progressRows, viewRows] = await Promise.all([
-    prisma.sectionProgress.findMany({
-      where: { userId: user.id, language: language.languageSlug },
-    }),
+    db
+      .select()
+      .from(sectionProgress)
+      .where(
+        and(
+          eq(sectionProgress.userId, user.id),
+          eq(sectionProgress.language, language.languageSlug),
+        ),
+      ),
     // カードに「取り組んだ」を出すため、開いたことのあるセクションも読む
-    prisma.sectionView.findMany({
-      where: { userId: user.id, language: language.languageSlug },
-      select: { sectionSlug: true },
-    }),
+    db
+      .select({ sectionSlug: sectionViews.sectionSlug })
+      .from(sectionViews)
+      .where(
+        and(eq(sectionViews.userId, user.id), eq(sectionViews.language, language.languageSlug)),
+      ),
   ]);
   const progressBySlug = new Map(progressRows.map((row) => [row.sectionSlug, row]));
   const viewedSlugs = new Set(viewRows.map((row) => row.sectionSlug));

@@ -1,6 +1,17 @@
 import { getSections } from "@/lib/shared/learn/content";
 import { getLanguage } from "@/lib/shared/learn/languages";
-import { prisma } from "@/lib/server/prisma.server";
+import { and, asc, desc, eq, exists, gte, inArray, lt, lte, ne, or, sql, sum } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import {
+  deletedNotebooks,
+  notebookShares,
+  notebooks as notebooksTable,
+  studyDailyStats,
+  studyEvents,
+  studyStreaks,
+  studyTimeLogs,
+} from "@/lib/server/db/schema";
 import { addDays, studyDayRange, toStudyDay } from "@/lib/shared/study-calendar";
 import {
   LEARNED_WORD_EVENT_TYPES,
@@ -30,6 +41,47 @@ type StudyActivity = {
   language?: string;
 };
 
+const statTarget = [
+  studyDailyStats.userId,
+  studyDailyStats.day,
+  studyDailyStats.eventType,
+  studyDailyStats.deckId,
+  studyDailyStats.language,
+];
+
+function findStreak(userId: string) {
+  return db.query.studyStreaks.findFirst({ where: eq(studyStreaks.userId, userId) });
+}
+
+// 自分の単語帳か、共同編集中の単語帳
+function accessibleBy(userId: string) {
+  return or(
+    eq(notebooksTable.userId, userId),
+    exists(
+      db
+        .select({ id: notebookShares.id })
+        .from(notebookShares)
+        .where(
+          and(eq(notebookShares.notebookId, notebooksTable.id), eq(notebookShares.userId, userId)),
+        ),
+    ),
+  );
+}
+
+// 日ごとの学習件数と学習時間の合計
+async function dailySums(where: ReturnType<typeof and>) {
+  return db
+    .select({
+      day: studyDailyStats.day,
+      count: sql<number>`coalesce(sum(${studyDailyStats.count}), 0)`.mapWith(Number),
+      seconds: sql<number>`coalesce(sum(${studyDailyStats.seconds}), 0)`.mapWith(Number),
+    })
+    .from(studyDailyStats)
+    .where(where)
+    .groupBy(studyDailyStats.day)
+    .orderBy(desc(studyDailyStats.day));
+}
+
 function statKey(userId: string, day: string, activity: StudyActivity) {
   return {
     userId,
@@ -48,22 +100,22 @@ export async function recordStudyEvent(userId: string, activity: StudyActivity) 
   const key = statKey(userId, day, activity);
 
   try {
-    await prisma.$transaction([
-      prisma.studyEvent.create({
-        data: {
-          userId,
-          occurredAt,
-          eventType: activity.eventType,
-          itemId: activity.itemId,
-          deckId: activity.deckId ?? null,
-          language: activity.language ?? null,
-        },
+    await db.batch([
+      db.insert(studyEvents).values({
+        userId,
+        occurredAt,
+        eventType: activity.eventType,
+        itemId: activity.itemId,
+        deckId: activity.deckId ?? null,
+        language: activity.language ?? null,
       }),
-      prisma.studyDailyStat.upsert({
-        where: { userId_day_eventType_deckId_language: key },
-        update: { count: { increment: 1 } },
-        create: { ...key, count: 1 },
-      }),
+      db
+        .insert(studyDailyStats)
+        .values({ ...key, count: 1 })
+        .onConflictDoUpdate({
+          target: statTarget,
+          set: { count: sql`${studyDailyStats.count} + 1` },
+        }),
     ]);
     await touchStreak(userId, day);
   } catch (error) {
@@ -85,11 +137,10 @@ export async function recordStudyTime(
   const day = toStudyDay(new Date());
   const key = statKey(userId, day, activity);
 
-  await prisma.$transaction([
-    prisma.studyTimeLog.upsert({
-      where: { userId_clientId_day: { userId, clientId, day } },
-      update: { seconds: { increment: seconds } },
-      create: {
+  await db.batch([
+    db
+      .insert(studyTimeLogs)
+      .values({
         userId,
         clientId,
         day,
@@ -98,38 +149,36 @@ export async function recordStudyTime(
         deckId: activity.deckId ?? null,
         language: activity.language ?? null,
         seconds,
-      },
-    }),
-    prisma.studyDailyStat.upsert({
-      where: { userId_day_eventType_deckId_language: key },
-      update: { seconds: { increment: seconds } },
-      create: { ...key, seconds },
-    }),
+      })
+      .onConflictDoUpdate({
+        target: [studyTimeLogs.userId, studyTimeLogs.clientId, studyTimeLogs.day],
+        set: { seconds: sql`${studyTimeLogs.seconds} + ${seconds}`, updatedAt: new Date() },
+      }),
+    db
+      .insert(studyDailyStats)
+      .values({ ...key, seconds })
+      .onConflictDoUpdate({
+        target: statTarget,
+        set: { seconds: sql`${studyDailyStats.seconds} + ${seconds}` },
+      }),
   ]);
 
   // ページを一瞬開いただけの日は連続日数に数えない
-  const total = await prisma.studyDailyStat.aggregate({
-    where: { userId, day },
-    _sum: { seconds: true },
-  });
-  if ((total._sum.seconds ?? 0) >= MIN_STUDY_SECONDS) await touchStreak(userId, day);
+  const [total] = await db
+    .select({ seconds: sum(studyDailyStats.seconds).mapWith(Number) })
+    .from(studyDailyStats)
+    .where(and(eq(studyDailyStats.userId, userId), eq(studyDailyStats.day, day)));
+  if ((total?.seconds ?? 0) >= MIN_STUDY_SECONDS) await touchStreak(userId, day);
 }
 
 // ---- 連続学習日数 ----
 
 // 日別集計から、day まで何日続けて学習しているかを数える（StudyStreak がまだ無いユーザーの初期化用）
 async function countStreakFromStats(userId: string, day: string): Promise<number> {
-  const rows = await prisma.studyDailyStat.groupBy({
-    by: ["day"],
-    where: { userId, day: { lte: day } },
-    _sum: { count: true, seconds: true },
-    orderBy: { day: "desc" },
-  });
-  const studied = new Set(
-    rows
-      .filter((row) => isStudiedDay({ count: row._sum.count ?? 0, seconds: row._sum.seconds ?? 0 }))
-      .map((row) => row.day),
+  const rows = await dailySums(
+    and(eq(studyDailyStats.userId, userId), lte(studyDailyStats.day, day)),
   );
+  const studied = new Set(rows.filter((row) => isStudiedDay(row)).map((row) => row.day));
   let streak = 0;
   for (let d = day; studied.has(d); d = addDays(d, -1)) streak += 1;
   return streak;
@@ -137,14 +186,13 @@ async function countStreakFromStats(userId: string, day: string): Promise<number
 
 // day に学習したことを連続日数へ反映する。同じ日に何度呼んでも1日分しか進まない
 async function touchStreak(userId: string, day: string) {
-  const streak = await prisma.studyStreak.findUnique({ where: { userId } });
+  const streak = await findStreak(userId);
   if (!streak) {
     const current = await countStreakFromStats(userId, day);
-    await prisma.studyStreak.upsert({
-      where: { userId },
-      update: {},
-      create: { userId, currentStreak: current, longestStreak: current, lastStudyDay: day },
-    });
+    await db
+      .insert(studyStreaks)
+      .values({ userId, currentStreak: current, longestStreak: current, lastStudyDay: day })
+      .onConflictDoNothing({ target: studyStreaks.userId });
     return;
   }
   if (streak.lastStudyDay >= day) return;
@@ -152,20 +200,22 @@ async function touchStreak(userId: string, day: string) {
   const continued = streak.lastStudyDay === addDays(day, -1);
   const current = continued ? streak.currentStreak + 1 : 1;
   // 同時に届いたリクエストで二重に進めないよう、読んだ時点の lastStudyDay のままの場合だけ更新する
-  await prisma.studyStreak.updateMany({
-    where: { userId, lastStudyDay: streak.lastStudyDay },
-    data: {
+  await db
+    .update(studyStreaks)
+    .set({
       currentStreak: current,
       longestStreak: Math.max(streak.longestStreak, current),
       lastStudyDay: day,
       // 途切れたら節目のお祝いもやり直す
       ...(continued ? {} : { celebratedStreak: 0 }),
-    },
-  });
+    })
+    .where(
+      and(eq(studyStreaks.userId, userId), eq(studyStreaks.lastStudyDay, streak.lastStudyDay)),
+    );
 }
 
 export async function getStreakSummary(userId: string, today: string): Promise<StreakSummary> {
-  const streak = await prisma.studyStreak.findUnique({ where: { userId } });
+  const streak = await findStreak(userId);
   if (!streak) return { current: 0, longest: 0, studiedToday: false };
   const alive = streak.lastStudyDay >= addDays(today, -1);
   return {
@@ -178,7 +228,7 @@ export async function getStreakSummary(userId: string, today: string): Promise<S
 // まだお祝いしていない節目（10・20・30…日）に達していれば、その日数を返す
 export async function getPendingCelebration(userId: string): Promise<number | null> {
   const today = toStudyDay(new Date());
-  const streak = await prisma.studyStreak.findUnique({ where: { userId } });
+  const streak = await findStreak(userId);
   if (!streak || streak.lastStudyDay < addDays(today, -1)) return null;
   const milestone =
     Math.floor(streak.currentStreak / STREAK_MILESTONE_INTERVAL) * STREAK_MILESTONE_INTERVAL;
@@ -187,10 +237,16 @@ export async function getPendingCelebration(userId: string): Promise<number | nu
 
 // お祝いメッセージを閉じたときに呼び、同じ節目を二度表示しないようにする
 export async function acknowledgeCelebration(userId: string, milestone: number) {
-  await prisma.studyStreak.updateMany({
-    where: { userId, celebratedStreak: { lt: milestone }, currentStreak: { gte: milestone } },
-    data: { celebratedStreak: milestone },
-  });
+  await db
+    .update(studyStreaks)
+    .set({ celebratedStreak: milestone })
+    .where(
+      and(
+        eq(studyStreaks.userId, userId),
+        lt(studyStreaks.celebratedStreak, milestone),
+        gte(studyStreaks.currentStreak, milestone),
+      ),
+    );
 }
 
 // ---- 学習カレンダーの集計 ----
@@ -203,12 +259,15 @@ export type StudyFilters = {
 
 // 絞り込み条件を StudyEvent / StudyTimeLog / StudyDailyStat 共通の where 条件にする。
 // 言語で絞ると言語を持たない単語帳の操作は外れ、単語帳で絞ると学習教材の操作は外れる
-function filterWhere(filters: StudyFilters) {
-  return {
-    ...(filters.language ? { language: filters.language } : {}),
-    ...(filters.deck ? { deckId: filters.deck } : {}),
-    ...(filters.type ? { eventType: filters.type } : {}),
-  };
+function filterWhere(
+  table: typeof studyEvents | typeof studyTimeLogs | typeof studyDailyStats,
+  filters: StudyFilters,
+) {
+  return and(
+    filters.language ? eq(table.language, filters.language) : undefined,
+    filters.deck ? eq(table.deckId, filters.deck) : undefined,
+    filters.type ? eq(table.eventType, filters.type) : undefined,
+  );
 }
 
 // firstDay〜lastDay（日本時間の日付）の、日ごとの学習件数と学習時間
@@ -218,38 +277,43 @@ export async function getDailyStats(
   lastDay: string,
   filters: StudyFilters,
 ): Promise<Record<string, DayStat>> {
-  const rows = await prisma.studyDailyStat.groupBy({
-    by: ["day"],
-    where: { userId, day: { gte: firstDay, lte: lastDay }, ...filterWhere(filters) },
-    _sum: { count: true, seconds: true },
-  });
-  return Object.fromEntries(
-    rows.map((row) => [row.day, { count: row._sum.count ?? 0, seconds: row._sum.seconds ?? 0 }]),
+  const rows = await dailySums(
+    and(
+      eq(studyDailyStats.userId, userId),
+      gte(studyDailyStats.day, firstDay),
+      lte(studyDailyStats.day, lastDay),
+      filterWhere(studyDailyStats, filters),
+    ),
   );
+  return Object.fromEntries(rows.map(({ day, ...stat }) => [day, stat]));
 }
 
 // 絞り込みに出す単語帳。今アクセスできる単語帳（自分の単語帳・共同編集中の単語帳）に限る
 export async function getDeckOptions(userId: string): Promise<{ id: string; title: string }[]> {
-  const [notebooks, studiedDecks] = await Promise.all([
-    prisma.notebook.findMany({
-      where: { OR: [{ userId }, { shares: { some: { userId } } }] },
-      orderBy: { title: "asc" },
-      select: { id: true, title: true },
-    }),
+  const [ownNotebooks, studiedDecks] = await Promise.all([
+    db
+      .select({ id: notebooksTable.id, title: notebooksTable.title })
+      .from(notebooksTable)
+      .where(accessibleBy(userId))
+      .orderBy(asc(notebooksTable.title)),
     // 学習記録のある単語帳。削除済みでも記録が残っていれば、絞り込みに出す
-    prisma.studyDailyStat.findMany({
-      where: { userId, deckId: { not: "" } },
-      distinct: ["deckId"],
-      select: { deckId: true },
-    }),
+    db
+      .selectDistinct({ deckId: studyDailyStats.deckId })
+      .from(studyDailyStats)
+      .where(and(eq(studyDailyStats.userId, userId), ne(studyDailyStats.deckId, ""))),
   ]);
-  const deleted = await prisma.deletedNotebook.findMany({
-    where: { id: { in: studiedDecks.map((stat) => stat.deckId) } },
-    orderBy: { title: "asc" },
-    select: { id: true, title: true },
-  });
+  const deleted = await db
+    .select({ id: deletedNotebooks.id, title: deletedNotebooks.title })
+    .from(deletedNotebooks)
+    .where(
+      inArray(
+        deletedNotebooks.id,
+        studiedDecks.map((stat) => stat.deckId),
+      ),
+    )
+    .orderBy(asc(deletedNotebooks.title));
   return [
-    ...notebooks,
+    ...ownNotebooks,
     ...deleted.map((notebook) => ({ id: notebook.id, title: deletedLabel(notebook.title) })),
   ];
 }
@@ -282,44 +346,64 @@ export async function getPeriodDetail(
   lastDay: string,
   filters: StudyFilters,
 ): Promise<PeriodDetail> {
-  const where = filterWhere(filters);
   const [events, timeLogs] = await Promise.all([
-    prisma.studyEvent.findMany({
-      where: {
-        userId,
-        occurredAt: { gte: studyDayRange(firstDay).start, lt: studyDayRange(lastDay).end },
-        ...where,
-      },
-      orderBy: { occurredAt: "asc" },
-      take: PERIOD_EVENT_LIMIT,
-      select: { occurredAt: true, eventType: true, itemId: true, deckId: true, language: true },
-    }),
-    prisma.studyTimeLog.findMany({
-      where: { userId, day: { gte: firstDay, lte: lastDay }, ...where },
-      select: {
-        day: true,
-        eventType: true,
-        itemId: true,
-        deckId: true,
-        language: true,
-        seconds: true,
-      },
-    }),
+    db
+      .select({
+        occurredAt: studyEvents.occurredAt,
+        eventType: studyEvents.eventType,
+        itemId: studyEvents.itemId,
+        deckId: studyEvents.deckId,
+        language: studyEvents.language,
+      })
+      .from(studyEvents)
+      .where(
+        and(
+          eq(studyEvents.userId, userId),
+          gte(studyEvents.occurredAt, studyDayRange(firstDay).start),
+          lt(studyEvents.occurredAt, studyDayRange(lastDay).end),
+          filterWhere(studyEvents, filters),
+        ),
+      )
+      .orderBy(asc(studyEvents.occurredAt))
+      .limit(PERIOD_EVENT_LIMIT),
+    db
+      .select({
+        day: studyTimeLogs.day,
+        eventType: studyTimeLogs.eventType,
+        itemId: studyTimeLogs.itemId,
+        deckId: studyTimeLogs.deckId,
+        language: studyTimeLogs.language,
+        seconds: studyTimeLogs.seconds,
+      })
+      .from(studyTimeLogs)
+      .where(
+        and(
+          eq(studyTimeLogs.userId, userId),
+          gte(studyTimeLogs.day, firstDay),
+          lte(studyTimeLogs.day, lastDay),
+          filterWhere(studyTimeLogs, filters),
+        ),
+      ),
   ]);
 
   const deckIds = [
     ...new Set([...events, ...timeLogs].flatMap((row) => (row.deckId ? [row.deckId] : []))),
   ];
-  const decks = await prisma.notebook.findMany({
-    where: { id: { in: deckIds }, OR: [{ userId }, { shares: { some: { userId } } }] },
-    select: { id: true, title: true },
-  });
+  const decks = await db
+    .select({ id: notebooksTable.id, title: notebooksTable.title })
+    .from(notebooksTable)
+    .where(and(inArray(notebooksTable.id, deckIds), accessibleBy(userId)));
   const deckTitles = new Map(decks.map((deck) => [deck.id, deck.title]));
   // 削除した単語帳は、削除時に控えた名前で出す
-  const deletedDecks = await prisma.deletedNotebook.findMany({
-    where: { id: { in: deckIds.filter((id) => !deckTitles.has(id)) } },
-    select: { id: true, title: true },
-  });
+  const deletedDecks = await db
+    .select({ id: deletedNotebooks.id, title: deletedNotebooks.title })
+    .from(deletedNotebooks)
+    .where(
+      inArray(
+        deletedNotebooks.id,
+        deckIds.filter((id) => !deckTitles.has(id)),
+      ),
+    );
   const deletedTitles = new Map(deletedDecks.map((deck) => [deck.id, deck.title]));
 
   const materials = new Map<string, PeriodMaterial>();

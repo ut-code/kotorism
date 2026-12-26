@@ -15,7 +15,7 @@ type OwnNotebook = {
   studied: boolean;
   listPosition: number;
   createdAt: Date;
-  _count: { cards: number };
+  cardCount: number;
 };
 
 // 並べ替えの最中の状態。from 番目を insertAt 番目の間へ動かそうとしている（lib/shared/reorder.ts）
@@ -184,7 +184,7 @@ function NotebookListItem({
         <p
           className={`mt-1 text-sm ${studied ? "text-zinc-400 dark:text-zinc-600" : "text-zinc-500 dark:text-zinc-500"}`}
         >
-          {notebook._count.cards}語{studied && " ・ 学習済み"}
+          {notebook.cardCount}語{studied && " ・ 学習済み"}
         </p>
       </Link>
       <button

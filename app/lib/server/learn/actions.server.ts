@@ -1,4 +1,7 @@
-import { prisma } from "@/lib/server/prisma.server";
+import { and, eq } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { sectionProgress } from "@/lib/server/db/schema";
 import { getCurrentUser } from "@/lib/server/session.server";
 import { recordSectionView as recordSectionViewForUser } from "@/lib/server/recent-activity.server";
 import { recordStudyEvent } from "@/lib/server/study-events.server";
@@ -15,8 +18,20 @@ import type { SectionProgressDTO } from "../../shared/learn/shared";
 
 type Key = { language: string; sectionSlug: string };
 
-function uniqueWhere(userId: string, key: Key) {
-  return { userId_language_sectionSlug: { userId, ...key } };
+const uniqueTarget = [
+  sectionProgress.userId,
+  sectionProgress.language,
+  sectionProgress.sectionSlug,
+];
+
+function findRow(userId: string, key: Key) {
+  return db.query.sectionProgress.findFirst({
+    where: and(
+      eq(sectionProgress.userId, userId),
+      eq(sectionProgress.language, key.language),
+      eq(sectionProgress.sectionSlug, key.sectionSlug),
+    ),
+  });
 }
 
 function toDTO(key: Key, state: SectionProgressState): SectionProgressDTO {
@@ -34,7 +49,7 @@ function toDTO(key: Key, state: SectionProgressState): SectionProgressDTO {
 }
 
 async function loadState(userId: string, key: Key): Promise<SectionProgressState> {
-  const row = await prisma.sectionProgress.findUnique({ where: uniqueWhere(userId, key) });
+  const row = await findRow(userId, key);
   if (!row) return createInitialSectionProgressState(new Date());
 
   return {
@@ -50,11 +65,10 @@ async function loadState(userId: string, key: Key): Promise<SectionProgressState
 }
 
 async function saveState(userId: string, key: Key, next: SectionProgressState) {
-  await prisma.sectionProgress.upsert({
-    where: uniqueWhere(userId, key),
-    create: { userId, ...key, ...next },
-    update: next,
-  });
+  await db
+    .insert(sectionProgress)
+    .values({ userId, ...key, ...next })
+    .onConflictDoUpdate({ target: uniqueTarget, set: { ...next, updatedAt: new Date() } });
   // セクション一覧ページ（苦手バッジ表示）を次回アクセス時に最新化する
 }
 
@@ -69,7 +83,7 @@ export async function getSectionProgress(
   if (!user) return { isLoggedIn: false, progress: null };
 
   const key: Key = { language, sectionSlug };
-  const row = await prisma.sectionProgress.findUnique({ where: uniqueWhere(user.id, key) });
+  const row = await findRow(user.id, key);
   return { isLoggedIn: true, progress: row ? toDTO(key, row) : null };
 }
 
@@ -100,11 +114,13 @@ export async function completeSectionPractice(language: string, sectionSlug: str
   }
 
   const key: Key = { language, sectionSlug };
-  await prisma.sectionProgress.upsert({
-    where: uniqueWhere(user.id, key),
-    create: { userId: user.id, ...key, practiceCompleted: true },
-    update: { practiceCompleted: true },
-  });
+  await db
+    .insert(sectionProgress)
+    .values({ userId: user.id, ...key, practiceCompleted: true })
+    .onConflictDoUpdate({
+      target: uniqueTarget,
+      set: { practiceCompleted: true, updatedAt: new Date() },
+    });
 }
 
 // 「復習済みにする」ボタン。読み物セクションの自己申告用で、任意のセクションに使える

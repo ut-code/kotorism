@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from "bun:test";
 
-import { prisma } from "@/lib/server/prisma.server";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/server/db/index.server";
+import { notebooks } from "@/lib/server/db/schema";
 import { requireUser } from "@/lib/server/session.server";
-import { applyMigrations, createNotebook, createUser } from "@/lib/server/test/db";
+import { applyMigrations, countRows, createNotebook, createUser } from "@/lib/server/test/db";
 import { toStudyDay } from "@/lib/shared/study-calendar";
 
 import { deleteNotebook } from "./my-notebooks/actions.server";
@@ -21,10 +23,12 @@ const noFilters = { language: "", deck: "", type: "" };
 describe("削除した単語帳の学習記録", () => {
   it("単語帳を削除しても学習記録は残り、学習カレンダーには元の名前に（削除済み）を付けて出す", async () => {
     const user = await createUser();
-    const notebook = await prisma.notebook.update({
-      where: { id: (await createNotebook(user.id)).id },
-      data: { title: "フランス語の基本単語" },
-    });
+    const notebook = await db
+      .update(notebooks)
+      .set({ title: "フランス語の基本単語" })
+      .where(eq(notebooks.id, (await createNotebook(user.id)).id))
+      .returning()
+      .get();
     // 学習の記録と、日ごとの集計を一緒に書く（アプリと同じ書き方）
     await recordStudyEvent(user.id, {
       eventType: "card_study",
@@ -38,7 +42,7 @@ describe("削除した単語帳の学習記録", () => {
       if (!(error instanceof Response)) throw error;
     });
 
-    expect(await prisma.notebook.count({ where: { id: notebook.id } })).toBe(0);
+    expect(await countRows(notebooks, { id: notebook.id })).toBe(0);
     const today = toStudyDay(new Date());
     const detail = await getPeriodDetail(user.id, today, today, noFilters);
     expect(detail.materials).toHaveLength(1);

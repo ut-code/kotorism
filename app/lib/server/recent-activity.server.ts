@@ -1,6 +1,9 @@
 import { getSections } from "@/lib/shared/learn/content";
 import { getLanguage } from "@/lib/shared/learn/languages";
-import { prisma } from "@/lib/server/prisma.server";
+import { and, desc, eq, exists, or } from "drizzle-orm";
+
+import { db } from "@/lib/server/db/index.server";
+import { notebookShares, notebookViews, notebooks, sectionViews } from "@/lib/server/db/schema";
 
 const RECENT_NOTEBOOK_LIMIT = 3;
 const RECENT_SECTION_LIMIT = 3;
@@ -12,11 +15,13 @@ import type { RecentNotebook, RecentSection } from "@/components/home/RecentActi
 // 単語帳を開いた日時を記録する。呼び出し側でアクセス権の確認を済ませてから呼ぶ
 export async function recordNotebookView(userId: string, notebookId: string) {
   const now = new Date();
-  await prisma.notebookView.upsert({
-    where: { userId_notebookId: { userId, notebookId } },
-    update: { lastViewedAt: now },
-    create: { userId, notebookId, lastViewedAt: now },
-  });
+  await db
+    .insert(notebookViews)
+    .values({ userId, notebookId, lastViewedAt: now })
+    .onConflictDoUpdate({
+      target: [notebookViews.userId, notebookViews.notebookId],
+      set: { lastViewedAt: now },
+    });
 }
 
 // 学習ページを開いた日時を記録する。存在しない言語・セクションは記録しない
@@ -26,42 +31,51 @@ export async function recordSectionView(userId: string, language: string, sectio
   if (!sections.some((s) => s.sectionSlug === sectionSlug)) return;
 
   const now = new Date();
-  await prisma.sectionView.upsert({
-    where: { userId_language_sectionSlug: { userId, language, sectionSlug } },
-    update: { lastViewedAt: now },
-    create: { userId, language, sectionSlug, lastViewedAt: now },
-  });
+  await db
+    .insert(sectionViews)
+    .values({ userId, language, sectionSlug, lastViewedAt: now })
+    .onConflictDoUpdate({
+      target: [sectionViews.userId, sectionViews.language, sectionViews.sectionSlug],
+      set: { lastViewedAt: now },
+    });
 }
 
 // 最後に開いた順に、最近見た単語帳を返す。
 // 共同編集から外れた単語帳は出さないよう、今もアクセス権のあるものに絞る
 export async function getRecentNotebooks(userId: string): Promise<RecentNotebook[]> {
-  const rows = await prisma.notebookView.findMany({
-    where: {
-      userId,
-      notebook: {
-        OR: [
-          { userId },
-          { shares: { some: { userId } } },
-          { isCommunityShared: true, allowCommunityEdits: true },
-        ],
-      },
-    },
-    orderBy: { lastViewedAt: "desc" },
-    take: RECENT_NOTEBOOK_LIMIT,
-    select: { notebook: { select: { id: true, title: true } } },
-  });
-  return rows.map((row) => row.notebook);
+  return db
+    .select({ id: notebooks.id, title: notebooks.title })
+    .from(notebookViews)
+    .innerJoin(notebooks, eq(notebooks.id, notebookViews.notebookId))
+    .where(
+      and(
+        eq(notebookViews.userId, userId),
+        or(
+          eq(notebooks.userId, userId),
+          exists(
+            db
+              .select({ id: notebookShares.id })
+              .from(notebookShares)
+              .where(
+                and(eq(notebookShares.notebookId, notebooks.id), eq(notebookShares.userId, userId)),
+              ),
+          ),
+          and(eq(notebooks.isCommunityShared, true), eq(notebooks.allowCommunityEdits, true)),
+        ),
+      ),
+    )
+    .orderBy(desc(notebookViews.lastViewedAt))
+    .limit(RECENT_NOTEBOOK_LIMIT);
 }
 
 // 最後に開いた順に、最近見た学習ページを返す。削除・改名されて今は存在しないセクションは除く
 export async function getRecentSections(userId: string): Promise<RecentSection[]> {
-  const rows = await prisma.sectionView.findMany({
-    where: { userId },
-    orderBy: { lastViewedAt: "desc" },
-    take: RECENT_SECTION_LIMIT * SCAN_FACTOR,
-    select: { language: true, sectionSlug: true },
-  });
+  const rows = await db
+    .select({ language: sectionViews.language, sectionSlug: sectionViews.sectionSlug })
+    .from(sectionViews)
+    .where(eq(sectionViews.userId, userId))
+    .orderBy(desc(sectionViews.lastViewedAt))
+    .limit(RECENT_SECTION_LIMIT * SCAN_FACTOR);
 
   const recent: RecentSection[] = [];
   for (const row of rows) {
