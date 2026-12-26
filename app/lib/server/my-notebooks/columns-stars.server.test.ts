@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { db } from "@/lib/server/db/index.server";
 import { cardProgress, cards, notebooks } from "@/lib/server/db/schema";
+import type { CardData } from "@/lib/shared/card-data";
 import { requireUser } from "@/lib/server/session.server";
 import { recordStudyEvent } from "@/lib/server/study-events.server";
 import {
@@ -52,7 +52,7 @@ beforeEach(async () => {
 });
 
 const columnsOf = async () => (await getRow(notebooks, { id: notebook.id })).columns;
-const cardData = async (id: string) => (await getRow(cards, { id })).data;
+const cardData = async (id: string) => (await getRow(cards, { id })).data as CardData;
 
 describe("addNotebookColumn", () => {
   it("末尾に列を足し、同じ名前の列は足さない", async () => {
