@@ -1,4 +1,6 @@
+import { getTableName, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import * as schema from "./schema";
 
@@ -20,4 +22,10 @@ type BatchItem = Parameters<Db["batch"]>[0][number];
 export async function batch(statements: BatchItem[]) {
   const [first, ...rest] = statements;
   if (first) await db.batch([first, ...rest]);
+}
+
+// Drizzle leaves column names unqualified in single-table queries, so a correlated subquery that
+// refers to an outer column would resolve it against the inner table. Qualify such references.
+export function outer(column: SQLiteColumn) {
+  return sql`${sql.identifier(getTableName(column.table))}.${sql.identifier(column.name)}`;
 }

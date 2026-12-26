@@ -2,7 +2,7 @@ import { getSections } from "@/lib/shared/learn/content";
 import { getLanguage } from "@/lib/shared/learn/languages";
 import { and, asc, desc, eq, exists, gte, inArray, lt, lte, ne, or, sql, sum } from "drizzle-orm";
 
-import { db } from "@/lib/server/db/index.server";
+import { db, outer } from "@/lib/server/db/index.server";
 import {
   deletedNotebooks,
   notebookShares,
@@ -62,7 +62,10 @@ function accessibleBy(userId: string) {
         .select({ id: notebookShares.id })
         .from(notebookShares)
         .where(
-          and(eq(notebookShares.notebookId, notebooksTable.id), eq(notebookShares.userId, userId)),
+          and(
+            eq(notebookShares.notebookId, outer(notebooksTable.id)),
+            eq(notebookShares.userId, userId),
+          ),
         ),
     ),
   );

@@ -5,7 +5,7 @@ import PageTitle, { PAGE_MAIN_CLASS } from "@/components/PageTitle";
 import NotebookFavoriteButton from "@/components/my-notebooks/NotebookFavoriteButton";
 import { and, desc, eq, exists, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
 
-import { batch, db } from "@/lib/server/db/index.server";
+import { batch, db, outer } from "@/lib/server/db/index.server";
 import { communityNotebookFavorites, notebooks as notebooksTable } from "@/lib/server/db/schema";
 import { setCommunityFavorite } from "@/lib/server/my-notebooks/actions.server";
 import { cardCount } from "@/lib/server/notebook-queries.server";
@@ -50,7 +50,7 @@ export async function loader({ request }: Route.LoaderArgs) {
         : undefined,
   );
   const favoriteCount =
-    sql<number>`(select count(*) from ${communityNotebookFavorites} where ${communityNotebookFavorites.notebookId} = ${notebooksTable.id})`.mapWith(
+    sql<number>`(select count(*) from ${communityNotebookFavorites} where ${communityNotebookFavorites.notebookId} = ${outer(notebooksTable.id)})`.mapWith(
       Number,
     );
   const newestFirst: SQL[] = [
@@ -74,7 +74,7 @@ export async function loader({ request }: Route.LoaderArgs) {
             .from(communityNotebookFavorites)
             .where(
               and(
-                eq(communityNotebookFavorites.notebookId, notebooksTable.id),
+                eq(communityNotebookFavorites.notebookId, outer(notebooksTable.id)),
                 eq(communityNotebookFavorites.userId, user.id),
               ),
             ),

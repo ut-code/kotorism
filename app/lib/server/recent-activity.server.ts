@@ -2,7 +2,7 @@ import { getSections } from "@/lib/shared/learn/content";
 import { getLanguage } from "@/lib/shared/learn/languages";
 import { and, desc, eq, exists, or } from "drizzle-orm";
 
-import { db } from "@/lib/server/db/index.server";
+import { db, outer } from "@/lib/server/db/index.server";
 import { notebookShares, notebookViews, notebooks, sectionViews } from "@/lib/server/db/schema";
 
 const RECENT_NOTEBOOK_LIMIT = 3;
@@ -57,7 +57,10 @@ export async function getRecentNotebooks(userId: string): Promise<RecentNotebook
               .select({ id: notebookShares.id })
               .from(notebookShares)
               .where(
-                and(eq(notebookShares.notebookId, notebooks.id), eq(notebookShares.userId, userId)),
+                and(
+                  eq(notebookShares.notebookId, outer(notebooks.id)),
+                  eq(notebookShares.userId, userId),
+                ),
               ),
           ),
           and(eq(notebooks.isCommunityShared, true), eq(notebooks.allowCommunityEdits, true)),

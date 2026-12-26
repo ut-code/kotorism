@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 
-import { db } from "@/lib/server/db/index.server";
+import { db, outer } from "@/lib/server/db/index.server";
 import { cardProgress, cards, notebooks } from "@/lib/server/db/schema";
 
 // 単語帳と、その中の単語を position 昇順（＝Excelの元の並び順）で取得する
@@ -27,6 +27,6 @@ export function findCardProgress(userId: string, notebookId: string) {
 
 // 単語帳ごとの単語数（select の列に使う）
 export const cardCount =
-  sql<number>`(select count(*) from ${cards} where ${cards.notebookId} = ${notebooks.id})`.mapWith(
+  sql<number>`(select count(*) from ${cards} where ${cards.notebookId} = ${outer(notebooks.id)})`.mapWith(
     Number,
   );
