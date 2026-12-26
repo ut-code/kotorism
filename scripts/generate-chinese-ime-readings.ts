@@ -1,6 +1,6 @@
 // 中国語 IME の辞書に出てくる漢字の読みの表（app/lib/shared/chinese-ime/dict/readings.ts）を作る。
 // 声調の並べ替えに使う。pinyin パッケージ（約 7MB）をブラウザに読み込まずに済むよう、前もって作っておく。
-//   npx jiti scripts/generate-chinese-ime-readings.ts
+//   bun scripts/generate-chinese-ime-readings.ts
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -36,4 +36,4 @@ ${lines.join("\n")}
 `,
 );
 // リポジトリのフォーマット（oxfmt）に合わせる
-execFileSync("npx", ["oxfmt", outFile], { stdio: "inherit" });
+execFileSync("bunx", ["oxfmt", outFile], { stdio: "inherit" });

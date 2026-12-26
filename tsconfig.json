@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["dom", "dom.iterable", "esnext"],
-    "types": ["node", "vite/client"],
+    "types": ["bun", "vite/client"],
     "rootDirs": [".", "./.react-router/types"],
     "allowJs": true,
     "skipLibCheck": true,
