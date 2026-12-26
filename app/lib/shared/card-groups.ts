@@ -78,7 +78,7 @@ export function expandMergedValues(rows: Row[], mergedUp: MergedUp[], columns: s
   rows.forEach((row, index) => {
     const values = { ...row };
     for (const column of columns) {
-      if (index > 0 && mergedUp[index]?.[column]) {
+      if (mergedUp[index]?.[column]) {
         const leader = expanded[index - 1][column];
         if (leader === undefined) delete values[column];
         else values[column] = leader;
