@@ -24,3 +24,9 @@ describe("作文のお題", () => {
     expect(getEssayTopic("french", "missing")).toBeUndefined();
   });
 });
+
+describe("お題の id", () => {
+  it("どれも小文字の英単語をハイフンでつないだ形", () => {
+    for (const topic of getEssayTopics("french")) expect(topic.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
+  });
+});
