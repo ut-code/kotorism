@@ -31,15 +31,10 @@ describe("findNotebookWithCards", () => {
   it("単語を並び順に返す", async () => {
     const user = await createUser();
     const notebook = await createNotebook(user.id);
-    await createCard(notebook.id, "c", 2);
-    await createCard(notebook.id, "a", 0);
-    await createCard(notebook.id, "b", 1);
+    const heads = Array.from({ length: 12 }, (_, n) => `w${String(n).padStart(2, "0")}`);
+    for (const [n, head] of [...heads.entries()].reverse()) await createCard(notebook.id, head, n);
     const found = await findNotebookWithCards(notebook.id);
-    expect(found?.cards.map((card) => (card.data as { head: string }).head)).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
+    expect(found?.cards.map((card) => (card.data as { head: string }).head)).toEqual(heads);
   });
 });
 
