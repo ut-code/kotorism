@@ -71,3 +71,19 @@ describe("normalizeCardData の細かい規則", () => {
     ).toStrictEqual({ head: "a", rows: [{ 意味: "猫", 例: "un chat" }] });
   });
 });
+
+describe("normalizeCardData の旧形式の見分け方", () => {
+  it("文字列の cells や single は旧形式として読まず、ほかの旧形式の値を使う", () => {
+    expect(normalizeCardData({ head: "a", cells: "x", single: { 意味: "猫" } })).toStrictEqual({
+      head: "a",
+      rows: [{ 意味: "猫" }],
+    });
+    expect(normalizeCardData({ head: "a", single: "ab" })).toStrictEqual({ head: "a", rows: [{}] });
+  });
+
+  it("single の空の値は、senses の値の位置をずらさない", () => {
+    expect(
+      normalizeCardData({ head: "a", single: { 意味: "" }, senses: [{ 意味: "猫" }] }),
+    ).toStrictEqual({ head: "a", rows: [{ 意味: "猫" }] });
+  });
+});
