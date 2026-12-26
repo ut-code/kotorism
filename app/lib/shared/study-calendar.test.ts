@@ -110,9 +110,15 @@ describe("ラベル", () => {
   });
 
   it("すべての曜日に名前がある", () => {
-    const labels = ["2026-04-05", "2026-04-06", "2026-04-07", "2026-04-08", "2026-04-09", "2026-04-10", "2026-04-11"].map(
-      (day) => formatDayLabel(day).slice(-2, -1),
-    );
+    const labels = [
+      "2026-04-05",
+      "2026-04-06",
+      "2026-04-07",
+      "2026-04-08",
+      "2026-04-09",
+      "2026-04-10",
+      "2026-04-11",
+    ].map((day) => formatDayLabel(day).slice(-2, -1));
     expect(labels).toEqual(["日", "月", "火", "水", "木", "金", "土"]);
   });
 });
@@ -130,21 +136,39 @@ describe("periodOf", () => {
   const today = "2026-12-26";
 
   it("日表示はその日だけ", () => {
-    expect(periodOf("day", "2026-06-10", firstDay, today)).toEqual({ firstDay: "2026-06-10", lastDay: "2026-06-10" });
+    expect(periodOf("day", "2026-06-10", firstDay, today)).toEqual({
+      firstDay: "2026-06-10",
+      lastDay: "2026-06-10",
+    });
   });
 
   it("週表示は日曜〜土曜", () => {
-    expect(periodOf("week", "2026-06-10", firstDay, today)).toEqual({ firstDay: "2026-06-07", lastDay: "2026-06-13" });
+    expect(periodOf("week", "2026-06-10", firstDay, today)).toEqual({
+      firstDay: "2026-06-07",
+      lastDay: "2026-06-13",
+    });
   });
 
   it("月表示は1日〜末日", () => {
-    expect(periodOf("month", "2026-06-10", firstDay, today)).toEqual({ firstDay: "2026-06-01", lastDay: "2026-06-30" });
+    expect(periodOf("month", "2026-06-10", firstDay, today)).toEqual({
+      firstDay: "2026-06-01",
+      lastDay: "2026-06-30",
+    });
   });
 
   it("表示範囲の外にはみ出さない", () => {
-    expect(periodOf("week", "2026-01-01", firstDay, today)).toEqual({ firstDay: "2026-01-01", lastDay: "2026-01-03" });
-    expect(periodOf("week", "2026-12-24", firstDay, today)).toEqual({ firstDay: "2026-12-20", lastDay: "2026-12-26" });
-    expect(periodOf("month", "2026-12-01", firstDay, today)).toEqual({ firstDay: "2026-12-01", lastDay: "2026-12-26" });
+    expect(periodOf("week", "2026-01-01", firstDay, today)).toEqual({
+      firstDay: "2026-01-01",
+      lastDay: "2026-01-03",
+    });
+    expect(periodOf("week", "2026-12-24", firstDay, today)).toEqual({
+      firstDay: "2026-12-20",
+      lastDay: "2026-12-26",
+    });
+    expect(periodOf("month", "2026-12-01", firstDay, today)).toEqual({
+      firstDay: "2026-12-01",
+      lastDay: "2026-12-26",
+    });
   });
 
   it("境界の日ちょうどはそのまま", () => {
@@ -163,6 +187,8 @@ describe("formatPeriodLabel", () => {
   });
 
   it("年をまたぐ週は終わりにも年を付ける", () => {
-    expect(formatPeriodLabel("week", "2026-12-27", "2027-01-02")).toBe("2026年12月27日〜2027年1月2日");
+    expect(formatPeriodLabel("week", "2026-12-27", "2027-01-02")).toBe(
+      "2026年12月27日〜2027年1月2日",
+    );
   });
 });
