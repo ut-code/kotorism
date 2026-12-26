@@ -188,16 +188,10 @@ export function handleImeAction(state: ImeState, action: ImeKeyAction): ImeState
       if (state.candidates.length > 0) {
         return commitCandidate(state, state.candidates[state.selectedIndex]);
       }
-      if (state.rawInput) {
-        // 候補がない場合はアルファベットをそのまま確定
-        return {
-          ...createImeState(),
-          committedText: state.rawInput + " ",
-        };
-      }
+      // 候補がない場合はアルファベットをそのまま確定（空ならスペースだけ）
       return {
-        ...state,
-        committedText: " ",
+        ...createImeState(),
+        committedText: state.rawInput + " ",
       };
     }
 
