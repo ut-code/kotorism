@@ -54,3 +54,4 @@ yarn-error.log*
 /prisma/dev.db
 /prisma/dev.db-journal
 .vitest/
+.mutator/
