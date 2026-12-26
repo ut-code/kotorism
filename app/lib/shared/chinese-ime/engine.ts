@@ -77,10 +77,7 @@ function toneMarkIndex(syllable: string): number {
     if (syllable.includes(vowel)) return syllable.indexOf(vowel);
   }
   if (syllable.includes("ou")) return syllable.indexOf("ou");
-  for (let i = syllable.length - 1; i >= 0; i--) {
-    if (TONE_FORMS.has(syllable[i])) return i;
-  }
-  return -1;
+  return [...syllable].findLastIndex((ch) => TONE_FORMS.has(ch));
 }
 
 function setLastSyllableTone(state: ImeState, tone: number): string | null {
@@ -110,17 +107,8 @@ export function createImeState(): ImeState {
  * rawInput から音節分割と候補リストを計算して状態を構築する。
  */
 function updateStateFromRawInput(raw: string): Omit<ImeState, "committedText"> {
-  if (!raw) {
-    return {
-      rawInput: "",
-      segments: [],
-      candidates: [],
-      selectedIndex: 0,
-    };
-  }
-
   const segments = segmentPinyin(raw);
-  if (!segments || segments.length === 0) {
+  if (!segments) {
     return {
       rawInput: raw,
       segments: [],
@@ -133,15 +121,12 @@ function updateStateFromRawInput(raw: string): Omit<ImeState, "committedText"> {
   const completeSegments = segments.filter((s) => !s.partial);
   const completeSyllables = completeSegments.map((s) => s.text);
 
-  let candidates: CandidateItem[] = [];
-  if (completeSyllables.length > 0) {
-    // 声調を付けた音節があれば、その声調で読む候補を前に出す
-    candidates = rankCandidatesByTone(
-      lookupCandidates(completeSyllables, raw),
-      completeSyllables,
-      completeSegments.map((s) => inputTone(raw.slice(s.start, s.end))),
-    );
-  }
+  // 声調を付けた音節があれば、その声調で読む候補を前に出す
+  const candidates = rankCandidatesByTone(
+    lookupCandidates(completeSyllables, raw),
+    completeSyllables,
+    completeSegments.map((s) => inputTone(raw.slice(s.start, s.end))),
+  );
 
   return {
     rawInput: raw,
@@ -155,19 +140,12 @@ function updateStateFromRawInput(raw: string): Omit<ImeState, "committedText"> {
  * 候補を確定し、消費した音節の分だけバッファを進める。
  */
 function commitCandidate(state: ImeState, candidate: CandidateItem): ImeState {
-  const count = candidate.syllableCount;
-  const segments = state.segments;
-
-  let remainingRaw = "";
-  if (count < segments.length) {
-    // 消費した音節の終了インデックス以降の文字列を取り出す
-    const lastConsumedSegment = segments[count - 1];
-    let nextStart = lastConsumedSegment.end;
-    if (state.rawInput[nextStart] === "'") {
-      nextStart++;
-    }
-    remainingRaw = state.rawInput.slice(nextStart);
+  // 消費した音節の終了インデックス以降の文字列を取り出す
+  let nextStart = state.segments[candidate.syllableCount - 1].end;
+  if (state.rawInput[nextStart] === "'") {
+    nextStart++;
   }
+  const remainingRaw = state.rawInput.slice(nextStart);
 
   const nextBase = updateStateFromRawInput(remainingRaw);
   return {
@@ -208,19 +186,12 @@ export function handleImeAction(state: ImeState, action: ImeKeyAction): ImeState
 
     case "space": {
       if (state.candidates.length > 0) {
-        const candidate = state.candidates[state.selectedIndex] ?? state.candidates[0];
-        return commitCandidate(state, candidate);
+        return commitCandidate(state, state.candidates[state.selectedIndex]);
       }
-      if (state.rawInput) {
-        // 候補がない場合はアルファベットをそのまま確定
-        return {
-          ...createImeState(),
-          committedText: state.rawInput + " ",
-        };
-      }
+      // 候補がない場合はアルファベットをそのまま確定（空ならスペースだけ）
       return {
-        ...state,
-        committedText: " ",
+        ...createImeState(),
+        committedText: state.rawInput + " ",
       };
     }
 
@@ -247,7 +218,7 @@ export function handleImeAction(state: ImeState, action: ImeKeyAction): ImeState
 
     case "enter": {
       if (state.candidates.length > 0) {
-        return commitCandidate(state, state.candidates[state.selectedIndex] ?? state.candidates[0]);
+        return commitCandidate(state, state.candidates[state.selectedIndex]);
       }
       if (state.rawInput) {
         return {
@@ -275,16 +246,8 @@ export function handleImeAction(state: ImeState, action: ImeKeyAction): ImeState
     }
 
     case "backspace": {
-      if (state.rawInput.length > 0) {
-        const newRaw = state.rawInput.slice(0, -1);
-        const nextBase = updateStateFromRawInput(newRaw);
-        return {
-          ...nextBase,
-          committedText: null,
-        };
-      }
       return {
-        ...state,
+        ...updateStateFromRawInput(state.rawInput.slice(0, -1)),
         committedText: null,
       };
     }
@@ -332,7 +295,6 @@ export function handleImeAction(state: ImeState, action: ImeKeyAction): ImeState
 
     case "arrow_left":
     case "arrow_up": {
-      if (state.candidates.length === 0) return { ...state, committedText: null };
       return {
         ...state,
         selectedIndex: Math.max(0, state.selectedIndex - 1),
@@ -360,7 +322,7 @@ export function commitAll(state: ImeState): string {
   let text = "";
   let current = state;
   while (current.rawInput) {
-    current = handleImeAction(current, { type: current.candidates.length > 0 ? "space" : "enter" });
+    current = handleImeAction(current, { type: "enter" });
     text += current.committedText ?? "";
   }
   return text;

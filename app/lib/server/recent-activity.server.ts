@@ -24,9 +24,8 @@ export async function recordNotebookView(userId: string, notebookId: string) {
     });
 }
 
-// 学習ページを開いた日時を記録する。存在しない言語・セクションは記録しない
+// 学習ページを開いた日時を記録する。存在しない言語・セクションは記録しない（存在しない言語にはセクションが無い）
 export async function recordSectionView(userId: string, language: string, sectionSlug: string) {
-  if (!getLanguage(language)) return;
   const sections = await getSections(language);
   if (!sections.some((s) => s.sectionSlug === sectionSlug)) return;
 

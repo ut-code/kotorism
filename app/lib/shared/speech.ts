@@ -17,7 +17,6 @@ function pickVoice(langPrefix: string): SpeechSynthesisVoice | undefined {
   const matching = window.speechSynthesis
     .getVoices()
     .filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
-  if (matching.length === 0) return undefined;
 
   const preferred = matching.find((v) =>
     PREFERRED_VOICE_KEYWORDS.some((keyword) => v.name.toLowerCase().includes(keyword)),

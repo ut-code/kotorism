@@ -15,7 +15,7 @@ const requiredText = (label: string, max: number) =>
   z
     .string({ error: `${label}を入力してください。` })
     .trim()
-    .min(1, `${label}を入力してください。`)
+    .min(1)
     .max(max, `${label}は${max}文字以内で入力してください。`);
 
 const notebookTitleSchema = requiredText("単語帳のタイトル", NOTEBOOK_TITLE_MAX_LENGTH);
@@ -69,10 +69,7 @@ const communitySharingSettingsSchema = z
   })
   .refine(
     ({ isCommunityShared, allowCommunityEdits }) => isCommunityShared || !allowCommunityEdits,
-    {
-      path: ["allowCommunityEdits"],
-      message: "全体共有を有効にしてから編集を許可してください。",
-    },
+    { message: "全体共有を有効にしてから編集を許可してください。" },
   );
 export const parseCommunitySharingSettings = (
   input: unknown,
@@ -130,6 +127,6 @@ export const parseMove = (input: unknown): ParseResult<{ from: number; insertAt:
 // ★の回数。整数に丸め、0 以上 MAX_STAR_COUNT 以下に収める。数値でなければ 0
 export function parseStarCount(input: unknown): number {
   const value = Number(input);
-  if (input === null || input === undefined || !Number.isFinite(value)) return 0;
+  if (!Number.isFinite(value)) return 0;
   return Math.min(Math.max(Math.trunc(value), 0), MAX_STAR_COUNT);
 }

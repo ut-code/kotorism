@@ -13,6 +13,7 @@ export default defineConfig({
   include: ["app/lib/**/*.ts"],
   exclude: [
     "app/**/*.test.ts",
+    "app/lib/server/test/**",
     "app/lib/shared/mdx-source.ts",
     "app/lib/shared/learn/content.ts",
     ...staticData,

@@ -467,8 +467,6 @@ export function normalizeSyllable(raw: string): string {
   s = s.replace(/[āáǎàēéěèīíǐìōóǒòūúǔùüǖǘǚǜ]/g, (ch) => TONE_CHAR_MAP[ch] ?? ch);
   // 声調番号 (0-5) の除去
   s = s.replace(/[0-5]/g, "");
-  // ü を v に（念のため通常の ü も）
-  s = s.replace(/ü/g, "v");
   // lue / nue -> lve / nve
   s = s.replace(/^lue$/, "lve").replace(/^nue$/, "nve");
   return s;
@@ -502,8 +500,6 @@ export interface PinyinSegment {
  */
 export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
   if (!rawInput) return null;
-  // 前後の空白や不正な文字の確認
-  if (/\s/.test(rawInput)) return null;
 
   const raw = rawInput;
   const n = raw.length;
@@ -514,26 +510,14 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
 
   // バックトラッキング探索関数
   // index: 現在の raw 文字列中の開始位置
-  function search(index: number, allowPartialAtEnd: boolean): PinyinSegment[] | null {
+  function search(index: number): PinyinSegment[] | null {
     if (index >= n) {
       return [];
     }
 
-    // アポストロフィが先頭にある場合（直前で消費されたアポストロフィを除く）
-    if (raw[index] === "'") {
-      return null;
-    }
-
-    // index から始まる候補文字列を収集
-    // アポストロフィに出会うまでの最長英字列を取得（最大6文字程度で十分）
-    let endLimit = index;
-    while (endLimit < n && raw[endLimit] !== "'") {
-      endLimit++;
-    }
-
-    // 最長一致で試すため、長い順に探索
-    // 音節の最大長は 6 文字 (shuang, zhuang など)
-    const maxLen = Math.min(endLimit - index, 6);
+    // 最長一致で試すため、長い順に探索。音節の最大長は 6 文字 (shuang, zhuang など)。
+    // アポストロフィを含む文字列は音節にも音節の始まりにもならないので、区切りを越えることはない
+    const maxLen = Math.min(n - index, 6);
 
     for (let len = maxLen; len >= 1; len--) {
       const sliceEnd = index + len;
@@ -543,7 +527,7 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
       if (isPinyinSyllable(normalized)) {
         // 次の開始位置: もし sliceEnd が ' なら、その ' をスキップして次へ
         let nextIndex = sliceEnd;
-        if (nextIndex < n && raw[nextIndex] === "'") {
+        if (raw[nextIndex] === "'") {
           nextIndex++;
           // ' で終わる入力は無効
           if (nextIndex >= n) {
@@ -551,21 +535,17 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
           }
         }
 
-        const rest = search(nextIndex, allowPartialAtEnd);
+        const rest = search(nextIndex);
         if (rest !== null) {
           return [{ text: normalized, start: index, end: sliceEnd, partial: false }, ...rest];
         }
       }
     }
 
-    // ここまでで完全一致が見つからなかった場合、
-    // もしここが末尾（endLimit === n）かつ allowPartialAtEnd なら partial を試す
-    if (allowPartialAtEnd && endLimit === n) {
-      const subRaw = raw.slice(index, n);
-      const normalized = normalizeSyllable(subRaw);
-      if (isPinyinPrefix(normalized)) {
-        return [{ text: normalized, start: index, end: n, partial: true }];
-      }
+    // 完全一致が見つからなければ、残り全体を partial（音節の始まり）として試す
+    const normalized = normalizeSyllable(raw.slice(index));
+    if (isPinyinPrefix(normalized)) {
+      return [{ text: normalized, start: index, end: n, partial: true }];
     }
 
     return null;
@@ -573,5 +553,5 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
 
   // まず探索を実行
   // 末尾が partial かどうかも含めて探索
-  return search(0, true);
+  return search(0);
 }

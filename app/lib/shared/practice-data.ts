@@ -38,7 +38,7 @@ function isSeparatorRow(cells: string[]): boolean {
 // 見出し（### …）なら見出しの文字列
 function heading3(line: string): string | null {
   const trimmed = line.trim();
-  return trimmed.startsWith("###") ? trimmed.replace(/^###\s*/, "").trim() : null;
+  return trimmed.startsWith("###") ? trimmed.slice(3).trimStart() : null;
 }
 
 // 同じ値が横に続くセルは1つにまとめる（「男性・女性で同じ形」などの結合セル）
@@ -63,7 +63,7 @@ export function parseGrammarTables(source: string): GrammarTable[] {
   const tables: GrammarTable[] = [];
   let current: GrammarTable = { title: "文法表", headers: [], rows: [] };
   const flush = () => {
-    if (current.headers.length > 0 && current.rows.length > 0) tables.push(current);
+    if (current.rows.length > 0) tables.push(current);
   };
 
   for (const line of source.split("\n")) {
@@ -115,7 +115,7 @@ export function parseNumberItems(sources: string[]): NumberItem[] {
   for (const source of sources) {
     for (const line of source.split("\n")) {
       const cells = tableCells(line);
-      if (!cells || cells.length < 2) continue;
+      if (!cells) continue;
       const [num, spelling] = cells;
       if (/^\d+$/.test(num) && spelling && spelling !== "-") {
         items.push({ num: Number(num), spelling });
