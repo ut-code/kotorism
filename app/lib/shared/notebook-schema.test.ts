@@ -67,6 +67,8 @@ describe("parseStarCount", () => {
     expect(parseStarCount("-5")).toBe(0);
     expect(parseStarCount("abc")).toBe(0);
     expect(parseStarCount(null)).toBe(0);
+    expect(parseStarCount(undefined)).toBe(0);
+    expect(parseStarCount("Infinity")).toBe(0);
     expect(parseStarCount("999999999")).toBe(MAX_STAR_COUNT);
   });
 });

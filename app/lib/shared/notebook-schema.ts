@@ -130,6 +130,6 @@ export const parseMove = (input: unknown): ParseResult<{ from: number; insertAt:
 // ★の回数。整数に丸め、0 以上 MAX_STAR_COUNT 以下に収める。数値でなければ 0
 export function parseStarCount(input: unknown): number {
   const value = Number(input);
-  if (input === null || input === undefined || !Number.isFinite(value)) return 0;
+  if (!Number.isFinite(value)) return 0;
   return Math.min(Math.max(Math.trunc(value), 0), MAX_STAR_COUNT);
 }
