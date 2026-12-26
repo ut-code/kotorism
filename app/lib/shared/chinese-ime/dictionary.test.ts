@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 
-import { getCharCandidates, getWordCandidates, lookupCandidates } from "./dictionary";
+import {
+  convertSentence,
+  getCharCandidates,
+  getWordCandidates,
+  lookupCandidates,
+} from "./dictionary";
 
 describe("dictionary lookup", () => {
   it("1字辞書を引くと頻度順に漢字が並ぶ", () => {
@@ -61,5 +66,75 @@ describe("dictionary lookup", () => {
     const charResults = result.filter((c) => c.syllableCount === 1);
     expect(charResults.length).toBeGreaterThan(0);
     expect(charResults[0].text).toBe("你");
+  });
+});
+
+describe("convertSentence", () => {
+  it("変換できない入力や空の入力は null", () => {
+    expect(convertSentence([])).toBeNull();
+    expect(convertSentence(["xyz"])).toBeNull();
+    expect(convertSentence("")).toBeNull();
+    expect(convertSentence("'")).toBeNull();
+    expect(convertSentence("xxx")).toBeNull();
+  });
+
+  it("音節の配列は、辞書の単語を優先してつなぐ", () => {
+    expect(convertSentence(["NI", "HAO"])).toBe("你好");
+    expect(convertSentence(["tu", "shu", "guan"])).toBe("图书馆");
+    expect(convertSentence(["ni", "hao", "ma"])).toBe("你好吗");
+  });
+
+  it("区切りの無いピンインは、大文字小文字や声調の数字を問わず単語に区切って変換する", () => {
+    expect(convertSentence("HAO")).toBe("好");
+    expect(convertSentence("hao3")).toBe("好");
+    expect(convertSentence("ni3hao3")).toBe("你好");
+    expect(convertSentence("tushuguan")).toBe("图书馆");
+    expect(convertSentence("ni'hao")).toBe("你好");
+  });
+
+  it("hao を ha + o のように、感嘆詞へ細かく区切らない", () => {
+    expect(convertSentence("hao")).toBe("好");
+    expect(convertSentence("woele")).toBe("我饿了");
+    expect(convertSentence("nihaoma")).toBe("你好吗");
+  });
+
+  it("感嘆詞や n だけの入力も変換する", () => {
+    expect(convertSentence("o")).toBe("哦");
+    expect(convertSentence("n")).toBe("嗯");
+    expect(convertSentence("hm")).toBe("哼");
+  });
+});
+
+describe("lookupCandidates の並びと重複", () => {
+  it("音節が無ければ候補も無い", () => {
+    expect(lookupCandidates([])).toEqual([]);
+  });
+
+  it("文の候補と同じ単語は二重に出さない", () => {
+    const candidates = lookupCandidates(["ni", "hao"]);
+    expect(candidates[0]).toEqual({
+      text: "你好",
+      weight: 2500,
+      syllableCount: 2,
+      kind: "sentence",
+    });
+    expect(candidates.filter((c) => c.text === "你好")).toHaveLength(1);
+    expect(candidates.slice(1).every((c) => c.kind === "char" && c.syllableCount === 1)).toBe(true);
+  });
+
+  it("文、先頭からの最長一致の単語、先頭の1字の順に並べる", () => {
+    const candidates = lookupCandidates(["ni", "hao", "ma"]);
+    expect(candidates.slice(0, 3)).toEqual([
+      { text: "你好吗", weight: 3000, syllableCount: 3, kind: "sentence" },
+      { text: "你好", weight: 1000, syllableCount: 2, kind: "word" },
+      { text: "你", weight: 1000, syllableCount: 1, kind: "char" },
+    ]);
+  });
+
+  it("生の入力があれば、文の候補はその区切り方で変換する", () => {
+    expect(lookupCandidates(["xi", "an"], "xi'an")[0]).toMatchObject({
+      text: "西安",
+      kind: "sentence",
+    });
   });
 });
