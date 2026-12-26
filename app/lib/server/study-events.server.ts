@@ -397,16 +397,11 @@ export async function getPeriodDetail(
     .from(notebooksTable)
     .where(and(inArray(notebooksTable.id, deckIds), accessibleBy(userId)));
   const deckTitles = new Map(decks.map((deck) => [deck.id, deck.title]));
-  // 削除した単語帳は、削除時に控えた名前で出す
+  // 削除した単語帳は、削除時に控えた名前で出す（今も開ける単語帳は describeMaterial がそちらの名前を先に使う）
   const deletedDecks = await db
     .select({ id: deletedNotebooks.id, title: deletedNotebooks.title })
     .from(deletedNotebooks)
-    .where(
-      inArray(
-        deletedNotebooks.id,
-        deckIds.filter((id) => !deckTitles.has(id)),
-      ),
-    );
+    .where(inArray(deletedNotebooks.id, deckIds));
   const deletedTitles = new Map(deletedDecks.map((deck) => [deck.id, deck.title]));
 
   const materials = new Map<string, PeriodMaterial>();
