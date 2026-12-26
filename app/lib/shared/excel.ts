@@ -107,10 +107,6 @@ export async function parseExcelWorkbook(buffer: ArrayBuffer): Promise<ParsedNot
 
   for (let r = 2; r <= worksheet.rowCount; r += 1) {
     const row = worksheet.getRow(r);
-    if (row.actualCellCount === 0) {
-      continue;
-    }
-
     // cellValues：各列のセル値を文字化した配列
     const cellValues = columns.map((_, index) => cellToText(row.getCell(index + 1).value));
     const hasValue = cellValues.some((text) => text !== "");
