@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, setSystemTime, vi } from "b
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/server/db/index.server";
-import { notebooks } from "@/lib/server/db/schema";
+import { notebooks, studyEvents } from "@/lib/server/db/schema";
 import { requireUser } from "@/lib/server/session.server";
 import {
   addEditor,
@@ -202,5 +202,84 @@ describe("getPeriodDetail", () => {
       },
       { day: "2026-06-03", seconds: {} },
     ]);
+  });
+});
+
+describe("getPeriodDetail の教材のまとめ方（続き）", () => {
+  function at(day: string) {
+    setSystemTime(new Date(`${day}T12:00:00+09:00`));
+  }
+
+  it("学習記録の言語・単語帳も教材に使い、翻訳は言語ごとにまとめる", async () => {
+    const user = await createUser();
+    const own = await createNotebook(user.id);
+    at("2026-06-01");
+    await recordStudyEvent(user.id, {
+      eventType: "section_review",
+      itemId: "greetings",
+      language: "french",
+    });
+    await recordStudyEvent(user.id, { eventType: "translation", itemId: "t1", language: "german" });
+    await recordStudyEvent(user.id, { eventType: "translation", itemId: "t2", language: "german" });
+    await recordStudyTime(
+      user.id,
+      "tab-1",
+      { eventType: "card_study", itemId: "c1", deckId: own.id },
+      30,
+    );
+
+    const detail = await getPeriodDetail(user.id, "2026-06-01", "2026-06-01", noFilters);
+    expect(
+      detail.materials.map(({ key, label, category, seconds }) => ({
+        key,
+        label,
+        category,
+        seconds,
+      })),
+    ).toEqual([
+      { key: `deck:${own.id}`, label: own.title, category: "My単語帳", seconds: 30 },
+      { key: "translation:german", label: "翻訳", category: "ドイツ語", seconds: 0 },
+      { key: "section:french:greetings", label: "あいさつ", category: "フランス語", seconds: 0 },
+    ]);
+  });
+
+  it("学習時間の多い教材を、先に記録したものより上に並べる", async () => {
+    const user = await createUser();
+    at("2026-06-01");
+    await recordStudyTime(
+      user.id,
+      "tab-1",
+      { eventType: "essay", itemId: "e1", language: "french" },
+      10,
+    );
+    await recordStudyTime(
+      user.id,
+      "tab-2",
+      { eventType: "essay", itemId: "e2", language: "german" },
+      50,
+    );
+    const detail = await getPeriodDetail(user.id, "2026-06-01", "2026-06-01", noFilters);
+    expect(detail.materials.map((m) => m.key)).toEqual(["essay:german", "essay:french"]);
+  });
+
+  it("読み込む上限ちょうどの数のイベントがあれば、一部を読み込めなかったかもしれないと知らせる", async () => {
+    const user = await createUser();
+    const occurredAt = new Date("2026-06-01T03:00:00Z");
+    const rows = Array.from({ length: 20000 }, (_, i) => ({
+      userId: user.id,
+      occurredAt,
+      eventType: "card_study",
+      itemId: `c${i}`,
+    }));
+    for (let i = 0; i < rows.length; i += 2000) {
+      await db.insert(studyEvents).values(rows.slice(i, i + 2000));
+    }
+    expect((await getPeriodDetail(user.id, "2026-06-01", "2026-06-01", noFilters)).truncated).toBe(
+      true,
+    );
+    await db.delete(studyEvents).where(eq(studyEvents.itemId, "c0"));
+    expect((await getPeriodDetail(user.id, "2026-06-01", "2026-06-01", noFilters)).truncated).toBe(
+      false,
+    );
   });
 });
