@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
-import { getSwipeDestination, swipeGesture, swipeHintState } from "./swipe-navigation";
+import {
+  getSwipeDestination,
+  SWIPE_PAGE_LABELS,
+  SWIPE_PAGES,
+  swipeGesture,
+  swipeHintState,
+} from "./swipe-navigation";
 
 describe("getSwipeDestination", () => {
   it("学習履歴の右隣は学習教材、左隣はMy単語帳", () => {
@@ -51,5 +57,28 @@ describe("swipeHintState", () => {
   it("ほとんど動いていないときや縦スクロール中は出さない", () => {
     expect(swipeHintState(5, 0)).toEqual({ visible: false, target: null });
     expect(swipeHintState(30, 40)).toEqual({ visible: false, target: null });
+  });
+});
+
+describe("フリックの判定の境目", () => {
+  it("横の移動が縦の1.5倍ちょうどなら、横の動きとみなさない", () => {
+    expect(swipeGesture(75, 50)).toBeNull();
+    expect(swipeGesture(76, 50)).toBe("right");
+  });
+
+  it("12px 動かしたところから、隣のページの名前を出す", () => {
+    expect(swipeHintState(11, 0).visible).toBe(false);
+    expect(swipeHintState(12, 0)).toEqual({ visible: true, target: null });
+  });
+
+  it("末尾の / がいくつあっても、同じページとして扱う", () => {
+    expect(getSwipeDestination("/learn//", "right")).toBe("/my-notebooks");
+    expect(getSwipeDestination("/", "right")).toBeNull();
+  });
+
+  it("3画面には、重ならない名前がある", () => {
+    const labels = SWIPE_PAGES.map((page) => SWIPE_PAGE_LABELS[page]);
+    expect(labels.every((label) => label.length > 0)).toBe(true);
+    expect(new Set(labels).size).toBe(SWIPE_PAGES.length);
   });
 });
