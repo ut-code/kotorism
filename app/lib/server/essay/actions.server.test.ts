@@ -1,12 +1,13 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { requireUser } from "@/lib/server/session.server";
+import { getCurrentUser, requireUser } from "@/lib/server/session.server";
 import { recordStudyEvent } from "@/lib/server/study-events.server";
 import { applyMigrations, createUser, getRows } from "@/lib/server/test/db";
 import { essaySubmissions } from "@/lib/server/db/schema";
+import { db } from "@/lib/server/db/index.server";
 import { EssayGradingError, gradeEssay } from "@/lib/shared/essay/grading";
 
-import { submitEssay } from "./actions.server";
+import { getEssayHistory, submitEssay } from "./actions.server";
 
 vi.mock("@/lib/server/session.server", () => ({
   requireUser: vi.fn(),
@@ -183,5 +184,48 @@ describe("submitEssay の添削と保存", () => {
       error: "AIによる添削中に予期しないエラーが発生しました。時間をおいて再度お試しください。",
     });
     consoleError.mockRestore();
+  });
+});
+
+describe("getEssayHistory", () => {
+  const insert = (userId: string, language: string, content: string, createdAt: Date) =>
+    db.insert(essaySubmissions).values({
+      userId,
+      language,
+      topicSource: "custom",
+      topicPrompt: "お題",
+      targetWordCount: 40,
+      content,
+      feedback,
+      model: "test-model",
+      createdAt,
+    });
+  it("未ログインなら空で、ログイン案内に切り替えられるよう知らせる", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(null);
+    expect(await getEssayHistory("french")).toEqual({ isLoggedIn: false, submissions: [] });
+  });
+
+  it("自分のその言語の提出だけを、新しい順に返す", async () => {
+    const other = await createUser();
+    await insert(user.id, "french", "old", new Date("2026-06-01T00:00:00Z"));
+    await insert(user.id, "french", "new", new Date("2026-06-02T00:00:00Z"));
+    await insert(user.id, "german", "german", new Date("2026-06-03T00:00:00Z"));
+    await insert(other.id, "french", "other", new Date("2026-06-04T00:00:00Z"));
+
+    vi.mocked(getCurrentUser).mockResolvedValue(user as never);
+    const history = await getEssayHistory("french");
+    expect(history.isLoggedIn).toBe(true);
+    expect(history.submissions.map((s) => s.content)).toEqual(["new", "old"]);
+  });
+
+  it("新しいものから20件までにする", async () => {
+    for (let i = 0; i < 21; i += 1) {
+      await insert(user.id, "french", `essay-${i}`, new Date(Date.UTC(2026, 5, 1, 0, i)));
+    }
+    vi.mocked(getCurrentUser).mockResolvedValue(user as never);
+    const { submissions } = await getEssayHistory("french");
+    expect(submissions).toHaveLength(20);
+    expect(submissions[0].content).toBe("essay-20");
+    expect(submissions.at(-1)?.content).toBe("essay-1");
   });
 });
