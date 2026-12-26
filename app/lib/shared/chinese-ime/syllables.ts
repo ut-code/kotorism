@@ -541,7 +541,7 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
       if (isPinyinSyllable(normalized)) {
         // 次の開始位置: もし sliceEnd が ' なら、その ' をスキップして次へ
         let nextIndex = sliceEnd;
-        if (nextIndex < n && raw[nextIndex] === "'") {
+        if (raw[nextIndex] === "'") {
           nextIndex++;
           // ' で終わる入力は無効
           if (nextIndex >= n) {
