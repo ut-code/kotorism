@@ -199,3 +199,20 @@ describe("moveNotebook", () => {
     ).toEqual({ error: "並べ替える単語帳が見つかりません。ページを再読み込みしてください。" });
   });
 });
+
+describe("updateCards の空の行", () => {
+  it("何も入力していない新しい行は、先頭にあっても飛ばす", async () => {
+    const state = await updateCards(
+      notebook.id,
+      form([
+        ["newCardId", "n1"],
+        ["newCardId", "n2"],
+        ["card:n1:head", " "],
+        ["card:n1:row:0:意味", ""],
+        ["card:n2:head", "chien"],
+      ]),
+    );
+    expect(state).toEqual({});
+    expect((await savedCards()).map((c) => (c.data as { head: string }).head)).toEqual(["chien"]);
+  });
+});
