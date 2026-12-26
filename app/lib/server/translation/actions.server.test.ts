@@ -1,13 +1,14 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 
-import { requireUser } from "@/lib/server/session.server";
+import { getCurrentUser, requireUser } from "@/lib/server/session.server";
 import { recordStudyEvent } from "@/lib/server/study-events.server";
 import { applyMigrations, createUser, getRows } from "@/lib/server/test/db";
 import { translationSubmissions } from "@/lib/server/db/schema";
+import { db } from "@/lib/server/db/index.server";
 import { getTranslationProblems } from "@/lib/shared/translation/problems";
 import { gradeTranslation, TranslationGradingError } from "@/lib/shared/translation/grading";
 
-import { submitTranslation } from "./actions.server";
+import { getTranslationHistory, submitTranslation } from "./actions.server";
 
 vi.mock("@/lib/server/session.server", () => ({
   requireUser: vi.fn(),
@@ -193,5 +194,41 @@ describe("submitTranslation の添削と保存", () => {
       error: "AIによる添削中に予期しないエラーが発生しました。時間をおいて再度お試しください。",
     });
     consoleError.mockRestore();
+  });
+});
+
+describe("getTranslationHistory", () => {
+  const insert = (userId: string, language: string, content: string, createdAt: Date) =>
+    db.insert(translationSubmissions).values({
+      userId,
+      language,
+      problemSource: "custom",
+      direction: "toJapanese",
+      sourceText: "Guten Tag.",
+      content,
+      feedback,
+      model: "test-model",
+      createdAt,
+    });
+
+  it("未ログインなら空で、ログイン案内に切り替えられるよう知らせる", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(null);
+    expect(await getTranslationHistory("german")).toEqual({ isLoggedIn: false, submissions: [] });
+  });
+
+  it("自分のその言語の提出だけを、新しいものから20件まで返す", async () => {
+    const other = await createUser();
+    for (let i = 0; i < 21; i += 1) {
+      await insert(user.id, "german", `de-${i}`, new Date(Date.UTC(2026, 5, 1, 0, i)));
+    }
+    await insert(user.id, "french", "fr", new Date(Date.UTC(2026, 5, 2)));
+    await insert(other.id, "german", "other", new Date(Date.UTC(2026, 5, 2)));
+
+    vi.mocked(getCurrentUser).mockResolvedValue(user as never);
+    const history = await getTranslationHistory("german");
+    expect(history.isLoggedIn).toBe(true);
+    expect(history.submissions.map((s) => s.content)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `de-${20 - i}`),
+    );
   });
 });
