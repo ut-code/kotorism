@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/server/db/index.server";
-import { cards, communityNotebookFavorites } from "@/lib/server/db/schema";
+import { cards, communityNotebookFavorites, notebooks } from "@/lib/server/db/schema";
 import { requireUser } from "@/lib/server/session.server";
 import {
   applyMigrations,
@@ -10,11 +10,16 @@ import {
   createCard,
   createNotebook,
   createUser,
+  getRow,
 } from "@/lib/server/test/db";
 
 import {
+  addNotebookColumn,
   createCard as createCardAction,
+  deleteNotebookColumn,
+  moveCard,
   moveNotebook,
+  moveNotebookColumn,
   toggleNotebookFavorite,
   updateCards,
 } from "./actions.server";
@@ -214,5 +219,61 @@ describe("updateCards の空の行", () => {
     );
     expect(state).toEqual({});
     expect((await savedCards()).map((c) => (c.data as { head: string }).head)).toEqual(["chien"]);
+  });
+});
+
+describe("列と単語の並べ替え・削除の境界", () => {
+  const columnForm = (from: number, insertAt: number) =>
+    form([
+      ["from", String(from)],
+      ["insertAt", String(insertAt)],
+    ]);
+
+  it("列は見出し語の後ろの範囲でだけ動かせる", async () => {
+    await addNotebookColumn(notebook.id, form([["name", "発音"]]));
+    await addNotebookColumn(notebook.id, form([["name", "例文"]]));
+    const error = { error: "並べ替えの位置が正しくありません。" };
+    expect(await moveNotebookColumn(notebook.id, columnForm(4, 1))).toEqual(error);
+    expect(await moveNotebookColumn(notebook.id, columnForm(1, 5))).toEqual(error);
+    expect(await moveNotebookColumn(notebook.id, columnForm(1, 4))).toEqual({});
+    expect((await getRow(notebooks, { id: notebook.id })).columns).toEqual([
+      "見出し語",
+      "発音",
+      "例文",
+      "意味",
+    ]);
+  });
+
+  it("列を消しても、ほかの列の値は残す", async () => {
+    await addNotebookColumn(notebook.id, form([["name", "発音"]]));
+    const card = await createCard(notebook.id, "chat");
+    await db
+      .update(cards)
+      .set({ data: { head: "chat", rows: [{ 意味: "猫", 発音: "ʃa" }] } })
+      .where(eq(cards.id, card.id));
+    await deleteNotebookColumn(notebook.id, 1);
+    expect((await getRow(cards, { id: card.id })).data).toEqual({
+      head: "chat",
+      rows: [{ 発音: "ʃa" }],
+    });
+  });
+
+  it("並びに無い位置や、末尾より後ろへは単語を動かさない", async () => {
+    const chat = await createCard(notebook.id, "chat", 0);
+    await createCard(notebook.id, "chien", 1);
+    const error = { error: "単語の並びが変わっています。ページを再読み込みしてください。" };
+    const moveForm = (from: number, insertAt: number, cardId: string) =>
+      form([
+        ["from", String(from)],
+        ["insertAt", String(insertAt)],
+        ["cardId", cardId],
+      ]);
+    expect(await moveCard(notebook.id, moveForm(5, 0, chat.id))).toEqual(error);
+    expect(await moveCard(notebook.id, moveForm(0, 3, chat.id))).toEqual(error);
+    expect(await moveCard(notebook.id, moveForm(0, 2, chat.id))).toEqual({});
+    expect((await savedCards()).map((c) => (c.data as { head: string }).head)).toEqual([
+      "chien",
+      "chat",
+    ]);
   });
 });
