@@ -98,8 +98,11 @@ describe("recordSectionQuizAnswer", () => {
     });
   });
 
-  it("存在しない言語は学習記録に入れない", async () => {
+  it("存在しない言語は進捗も学習記録も残さない", async () => {
     await recordSectionQuizAnswer("klingon", "verbs", true);
+    await markSectionReviewed("klingon", "verbs");
+    await toggleManualSectionTag("klingon", "verbs");
+    expect(await progressRows()).toEqual([]);
     expect(recordStudyEvent).not.toHaveBeenCalled();
   });
 });
