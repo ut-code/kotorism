@@ -82,3 +82,33 @@ describe("imeKeyResult", () => {
     expect(imeKeyResult(key("Shift"), converting)).toBeNull();
   });
 });
+
+describe("imeKeyResult の変換中のキー一覧", () => {
+  const act = (type: string, extra: object = {}) => ({
+    kind: "action",
+    action: { type, ...extra },
+  });
+
+  it.each([
+    ["a", {}, act("char", { char: "a" })],
+    ["Tab", {}, act("next_candidate")],
+    ["Tab", { shiftKey: true }, act("prev_candidate")],
+    ["ArrowUp", {}, act("arrow_left")],
+    ["ArrowDown", {}, act("arrow_right")],
+    ["ArrowLeft", {}, act("arrow_left")],
+    ["ArrowRight", {}, act("arrow_right")],
+    ["Backspace", {}, act("backspace")],
+    ["PageDown", {}, { kind: "page", delta: 1 }],
+    ["PageUp", {}, { kind: "page", delta: -1 }],
+    ["F1", {}, null],
+    ["10", {}, null],
+  ])("%s %o", (k, mods, expected) => {
+    expect(imeKeyResult(key(k, mods), converting)).toEqual(expected as never);
+  });
+
+  it("母音の直後の ↓ は、声調を逆向きに切り替える", () => {
+    expect(imeKeyResult(key("ArrowDown"), { ...converting, canCycleTone: true })).toEqual(
+      act("tone", { direction: -1 }) as never,
+    );
+  });
+});
