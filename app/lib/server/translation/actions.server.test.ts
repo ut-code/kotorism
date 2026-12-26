@@ -2,8 +2,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { requireUser } from "@/lib/server/session.server";
 import { recordStudyEvent } from "@/lib/server/study-events.server";
-import { applyMigrations, createUser } from "@/lib/server/test/db";
-import { gradeTranslation } from "@/lib/shared/translation/grading";
+import { applyMigrations, createUser, getRows } from "@/lib/server/test/db";
+import { translationSubmissions } from "@/lib/server/db/schema";
+import { getTranslationProblems } from "@/lib/shared/translation/problems";
+import { gradeTranslation, TranslationGradingError } from "@/lib/shared/translation/grading";
 
 import { submitTranslation } from "./actions.server";
 
@@ -113,5 +115,83 @@ describe("submitTranslation の中身の検証", () => {
       content: "あ".repeat(500),
     });
     expect(result).toHaveProperty("submission");
+  });
+});
+
+describe("submitTranslation の添削と保存", () => {
+  it("用意した問題では、その原文・方向・模範訳で添削し、結果を保存して学習記録を付ける", async () => {
+    const problem = getTranslationProblems("german")[0];
+    const result = await submitTranslation({
+      ...valid,
+      problemSource: "preset",
+      problemId: problem.id,
+      direction: undefined,
+      content: "  訳文  ",
+    });
+
+    expect(gradeTranslation).toHaveBeenCalledWith({
+      languageLabel: "ドイツ語",
+      direction: problem.direction,
+      sourceText: problem.sourceText,
+      referenceTranslation: problem.referenceTranslation,
+      content: "訳文",
+      scoreMax: 10,
+    });
+    const [row] = await getRows(translationSubmissions, { userId: user.id });
+    expect(row).toMatchObject({
+      language: "german",
+      problemSource: "preset",
+      problemId: problem.id,
+      direction: problem.direction,
+      content: "訳文",
+      feedback,
+      model: "test-model",
+    });
+    expect(result).toEqual({ submission: expect.objectContaining({ id: row.id }) });
+    expect(recordStudyEvent).toHaveBeenCalledWith(user.id, {
+      eventType: "translation",
+      itemId: row.id,
+      language: "german",
+    });
+  });
+
+  it("自分の原文は前後の空白を除いて使い、模範訳と問題の id は持たない", async () => {
+    await submitTranslation({
+      ...valid,
+      direction: "fromJapanese",
+      customSourceText: "  おはよう  ",
+    });
+    expect(gradeTranslation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        direction: "fromJapanese",
+        sourceText: "おはよう",
+        referenceTranslation: null,
+      }),
+    );
+    expect(await getRows(translationSubmissions, { userId: user.id })).toEqual([
+      expect.objectContaining({
+        problemSource: "custom",
+        problemId: null,
+        referenceTranslation: null,
+      }),
+    ]);
+  });
+
+  it("添削で分かっている失敗はその文言を返し、何も保存しない", async () => {
+    vi.mocked(gradeTranslation).mockRejectedValue(
+      new TranslationGradingError("混み合っています。"),
+    );
+    expect(await submitTranslation(valid)).toEqual({ error: "混み合っています。" });
+    expect(await getRows(translationSubmissions, { userId: user.id })).toEqual([]);
+    expect(recordStudyEvent).not.toHaveBeenCalled();
+  });
+
+  it("予期しない失敗は、決まった文言で返す", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(gradeTranslation).mockRejectedValue(new Error("boom"));
+    expect(await submitTranslation(valid)).toEqual({
+      error: "AIによる添削中に予期しないエラーが発生しました。時間をおいて再度お試しください。",
+    });
+    consoleError.mockRestore();
   });
 });
