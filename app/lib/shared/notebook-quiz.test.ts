@@ -322,6 +322,6 @@ describe("クイズの細かい規則（続き）", () => {
       card("x", [{ 単語: "x" }]),
     ];
     const [question] = buildNotebookQuizQuestions(cards, [cards[0]], "単語", "意味", 0, null, null);
-    expect([...question.choices].sort()).toEqual(["A", "B"]);
+    expect([...question.choices].sort()).toStrictEqual(["A", "B"]);
   });
 });
