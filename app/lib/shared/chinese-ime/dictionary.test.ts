@@ -59,7 +59,7 @@ describe("dictionary lookup", () => {
   });
 
   it("lookupCandidates は最長一致単語、続けて1字候補を返す", () => {
-    const result = lookupCandidates(["ni", "hao"]);
+    const result = lookupCandidates(["ni", "hao"], "nihao");
     // 最初の候補は最長一致単語「你好」
     expect(result[0].text).toBe("你好");
     expect(result[0].syllableCount).toBe(2);
@@ -73,17 +73,9 @@ describe("dictionary lookup", () => {
 
 describe("convertSentence", () => {
   it("変換できない入力や空の入力は null", () => {
-    expect(convertSentence([])).toBeNull();
-    expect(convertSentence(["xyz"])).toBeNull();
     expect(convertSentence("")).toBeNull();
     expect(convertSentence("'")).toBeNull();
     expect(convertSentence("xxx")).toBeNull();
-  });
-
-  it("音節の配列は、辞書の単語を優先してつなぐ", () => {
-    expect(convertSentence(["NI", "HAO"])).toBe("你好");
-    expect(convertSentence(["tu", "shu", "guan"])).toBe("图书馆");
-    expect(convertSentence(["ni", "hao", "ma"])).toBe("你好吗");
   });
 
   it("区切りの無いピンインは、大文字小文字や声調の数字を問わず単語に区切って変換する", () => {
@@ -109,11 +101,11 @@ describe("convertSentence", () => {
 
 describe("lookupCandidates の並びと重複", () => {
   it("音節が無ければ候補も無い", () => {
-    expect(lookupCandidates([])).toEqual([]);
+    expect(lookupCandidates([], "")).toEqual([]);
   });
 
   it("文の候補と同じ単語は二重に出さない", () => {
-    const candidates = lookupCandidates(["ni", "hao"]);
+    const candidates = lookupCandidates(["ni", "hao"], "nihao");
     expect(candidates[0]).toEqual({
       text: "你好",
       weight: 2500,
@@ -125,7 +117,7 @@ describe("lookupCandidates の並びと重複", () => {
   });
 
   it("文、先頭からの最長一致の単語、先頭の1字の順に並べる", () => {
-    const candidates = lookupCandidates(["ni", "hao", "ma"]);
+    const candidates = lookupCandidates(["ni", "hao", "ma"], "nihaoma");
     expect(candidates.slice(0, 3)).toEqual([
       { text: "你好吗", weight: 3000, syllableCount: 3, kind: "sentence" },
       { text: "你好", weight: 1000, syllableCount: 2, kind: "word" },

@@ -36,63 +36,10 @@ interface DpNode {
 }
 
 /**
- * 音節列または生のピンイン文字列全体を文として最長一致・Viterbi（DP）探索し、
- * 最良の漢字文に変換する。
+ * 生のピンイン文字列全体を文として Viterbi（DP）探索し、最良の漢字文に変換する。
  */
-export function convertSentence(input: string[] | string): string | null {
-  if (Array.isArray(input)) {
-    return convertFromSyllables(input);
-  }
-  return convertFromRawString(input);
-}
-
-/**
- * 音節配列からの文変換
- */
-function convertFromSyllables(syllables: string[]): string | null {
-  const n = syllables.length;
-  if (n === 0) return null;
-
-  const dp: Array<DpNode | undefined> = [];
-  dp[0] = { text: "", score: 0 };
-
-  for (let i = 0; i < n; i++) {
-    const cur = dp[i];
-    if (!cur) continue;
-
-    // 単語（最大6音節）
-    for (let len = Math.min(n - i, 6); len >= 2; len--) {
-      const slice = syllables.slice(i, i + len);
-      const words = getWordCandidates(slice);
-      if (words.length > 0) {
-        const bestWord = words[0];
-        const candidateScore = cur.score + bestWord.weight + len * 2000;
-        const next = dp[i + len];
-        if (!next || candidateScore > next.score) {
-          dp[i + len] = {
-            text: cur.text + bestWord.text,
-            score: candidateScore,
-          };
-        }
-      }
-    }
-
-    // 1字
-    const chars = getCharCandidates(syllables[i]);
-    if (chars.length > 0) {
-      const bestChar = chars[0];
-      const candidateScore = cur.score + bestChar.weight;
-      const next = dp[i + 1];
-      if (!next || candidateScore > next.score) {
-        dp[i + 1] = {
-          text: cur.text + bestChar.text,
-          score: candidateScore,
-        };
-      }
-    }
-  }
-
-  return dp[n] ? dp[n]!.text : null;
+export function convertSentence(rawInput: string): string | null {
+  return convertFromRawString(rawInput);
 }
 
 /**
@@ -219,14 +166,14 @@ function convertFromRawString(rawInput: string): string | null {
  * 2. 入力の先頭から一番長く一致する単語（最長一致単語）を出す。
  * 3. 続けて1字の候補（先頭音節の漢字）を出す。
  */
-export function lookupCandidates(syllables: string[], rawInput?: string): CandidateItem[] {
+export function lookupCandidates(syllables: string[], rawInput: string): CandidateItem[] {
   if (syllables.length === 0) return [];
 
   const candidates: CandidateItem[] = [];
   const seenTexts = new Set<string>();
 
   // 1. 文単位の変換
-  const sentence = rawInput ? convertSentence(rawInput) : convertSentence(syllables);
+  const sentence = convertSentence(rawInput);
   if (sentence && !seenTexts.has(sentence)) {
     seenTexts.add(sentence);
     candidates.push({
