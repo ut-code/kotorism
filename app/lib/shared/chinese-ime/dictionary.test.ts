@@ -180,3 +180,16 @@ describe("辞書の並び", () => {
     }
   });
 });
+
+describe("感嘆詞と1文字の音節の区切り方", () => {
+  it.each([
+    ["chuo", "戳"],
+    ["die", "爹"],
+    ["dia", "嗲"],
+    ["ngao", "嗯高"],
+    ["ngai", "嗯爱"],
+    ["CHUO", "戳"],
+  ])("%s は %s にする（o・e・a・ng・n の字に細かく区切らない）", (input, expected) => {
+    expect(convertSentence(input)).toBe(expected);
+  });
+});
