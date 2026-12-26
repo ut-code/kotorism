@@ -87,7 +87,7 @@ export async function getSectionProgress(
   return { isLoggedIn: true, progress: row ? toDTO(key, row) : null };
 }
 
-// クイズ形式のセクション（動詞活用ドリルなど）で1問答えるたびに呼ぶ。未ログインなら何もしない
+// クイズ形式のセクション（動詞活用ドリルなど）で1問答えるたびに呼ぶ。未ログインや存在しない言語なら何もしない
 // （練習自体はログイン無しでも続けられるよう、エラーやリダイレクトは起こさない）
 export async function recordSectionQuizAnswer(
   language: string,
@@ -95,7 +95,7 @@ export async function recordSectionQuizAnswer(
   correct: boolean,
 ) {
   const user = await getCurrentUser();
-  if (!user) return;
+  if (!user || !getLanguage(language)) return;
 
   const key: Key = { language, sectionSlug };
   const next = applyQuizAnswer(await loadState(user.id, key), correct, new Date());
@@ -126,7 +126,7 @@ export async function completeSectionPractice(language: string, sectionSlug: str
 // 「復習済みにする」ボタン。読み物セクションの自己申告用で、任意のセクションに使える
 export async function markSectionReviewed(language: string, sectionSlug: string) {
   const user = await getCurrentUser();
-  if (!user) return;
+  if (!user || !getLanguage(language)) return;
 
   const key: Key = { language, sectionSlug };
   const next = applyMarkReviewed(await loadState(user.id, key), new Date());
@@ -134,13 +134,11 @@ export async function markSectionReviewed(language: string, sectionSlug: string)
   await recordSectionStudyEvent(user.id, "section_review", key);
 }
 
-// 学習カレンダー用の記録。存在しない言語のセクションは集計を汚さないよう記録しない
 async function recordSectionStudyEvent(
   userId: string,
   eventType: "section_quiz" | "section_review",
   key: Key,
 ) {
-  if (!getLanguage(key.language)) return;
   await recordStudyEvent(userId, {
     eventType,
     itemId: key.sectionSlug,
@@ -151,7 +149,7 @@ async function recordSectionStudyEvent(
 // 「苦手」手動タグのON/OFFを切り替える。未ログインなら何もしない
 export async function toggleManualSectionTag(language: string, sectionSlug: string) {
   const user = await getCurrentUser();
-  if (!user) return;
+  if (!user || !getLanguage(language)) return;
 
   const key: Key = { language, sectionSlug };
   const next = applyManualToggle(await loadState(user.id, key), new Date());
