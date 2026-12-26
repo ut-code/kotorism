@@ -295,7 +295,6 @@ export function handleImeAction(state: ImeState, action: ImeKeyAction): ImeState
 
     case "arrow_left":
     case "arrow_up": {
-      if (state.candidates.length === 0) return { ...state, committedText: null };
       return {
         ...state,
         selectedIndex: Math.max(0, state.selectedIndex - 1),
