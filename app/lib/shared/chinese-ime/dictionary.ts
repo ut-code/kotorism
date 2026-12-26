@@ -36,16 +36,9 @@ interface DpNode {
 }
 
 /**
- * 生のピンイン文字列全体を文として Viterbi（DP）探索し、最良の漢字文に変換する。
+ * 生のピンイン文字列全体を文として変換する（音節境界の曖昧性をViterbi探索で最適解決）
  */
 export function convertSentence(rawInput: string): string | null {
-  return convertFromRawString(rawInput);
-}
-
-/**
- * 生のピンイン文字列からの文変換（音節境界の曖昧性をViterbi探索で最適解決）
- */
-function convertFromRawString(rawInput: string): string | null {
   const raw = rawInput.toLowerCase();
   const n = raw.length;
   if (n === 0) return null;
