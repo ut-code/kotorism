@@ -183,3 +183,10 @@ describe("buildConjugation (フランス語) の全時制", () => {
     expect(table.indicatif.passéComposé[0]).toBe("ai été");
   });
 });
+
+describe("半過去の語幹", () => {
+  it("nous の形の末尾の -ons だけを取り除く（consoler → consolais）", () => {
+    const consoler: VerbEntry = { ...parler, id: "consoler", infinitive: "consoler" };
+    expect(buildConjugation(consoler).indicatif.imparfait[0]).toBe("consolais");
+  });
+});
