@@ -396,3 +396,28 @@ describe("全体共有の設定とお気に入り", () => {
     expect(await favoriteRows()).toBe(0);
   });
 });
+
+describe("欠けた入力欄（続き）", () => {
+  it("まとめて編集で見出し語の欄が無い単語は、行番号を付けて断る", async () => {
+    const chat = await createCard(notebook.id, "chat", 0);
+    expect(await updateCards(notebook.id, form([["cardId", chat.id]]))).toEqual({
+      error: "1行目の単語: 見出し語を入力してください。",
+    });
+  });
+
+  it("タイトルの欄が無ければ断る", async () => {
+    expect(await renameNotebook(notebook.id, form([]))).toEqual({
+      error: "単語帳のタイトルを入力してください。",
+    });
+  });
+
+  it("前に入れる単語帳を指定しなければ、自分のまとまりのいちばん後ろへ動かす", async () => {
+    const second = await createNotebook(owner.id);
+    expect(await moveNotebook(form([["notebookId", notebook.id]]))).toEqual({});
+    const [first, last] = await Promise.all([
+      getRow(notebooks, { id: second.id }),
+      getRow(notebooks, { id: notebook.id }),
+    ]);
+    expect(last.listPosition).toBeGreaterThan(first.listPosition);
+  });
+});
