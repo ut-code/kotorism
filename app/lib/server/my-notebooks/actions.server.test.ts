@@ -109,6 +109,25 @@ describe("createBlankNotebook", () => {
 });
 
 describe("copySharedNotebook", () => {
+  it("SQLite の変数の上限を超える数の単語でも、すべてコピーする", async () => {
+    const source = await createNotebook(owner.id, { isPublic: true });
+    const total = 6000;
+    for (let start = 0; start < total; start += 500) {
+      await db.insert(cards).values(
+        Array.from({ length: 500 }, (_, i) => ({
+          notebookId: source.id,
+          data: {},
+          position: start + i,
+        })),
+      );
+    }
+
+    loginAs(stranger);
+    const location = await redirectLocation(() => copySharedNotebook(source.id));
+    const copyId = location?.split("/").at(-1) ?? "";
+    expect(await countRows(cards, { notebookId: copyId })).toBe(total);
+  });
+
   it("共有単語帳を自分の非共有単語帳として複製し、共有元は変更しない", async () => {
     const source = await createNotebook(owner.id, {
       isCommunityShared: true,

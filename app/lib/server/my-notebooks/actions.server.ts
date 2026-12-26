@@ -141,6 +141,8 @@ function upsertCardProgress(
     });
 }
 
+const COPY_CHUNK_SIZE = 500;
+
 // フォームの `row:0:列名`, `row:1:列名`, ... という連番の入力欄を、存在する分だけ読み取って組にする
 // （入力欄は必ず0番から連番で置く）。同じ連番内の列同士は同じ組（Excelの1行に相当）として対応付けられる。
 // 空文字の値は保存せず、どの列も空の組は取り除く（compactRows）
@@ -311,9 +313,10 @@ export async function copySharedNotebook(notebookId: string): Promise<never> {
       })
       .returning({ id: notebooksTable.id })
       .get();
-    if (source.cards.length > 0) {
+    // SQLite limits the number of bound parameters per statement, so insert large notebooks in chunks
+    for (let start = 0; start < source.cards.length; start += COPY_CHUNK_SIZE) {
       await tx.insert(cardsTable).values(
-        source.cards.map((card) => ({
+        source.cards.slice(start, start + COPY_CHUNK_SIZE).map((card) => ({
           notebookId: created.id,
           data: normalizeCardData(card.data),
           position: card.position,
