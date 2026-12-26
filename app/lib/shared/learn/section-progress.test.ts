@@ -91,3 +91,30 @@ describe("relativeReviewLabel", () => {
     expect(relativeReviewLabel(at(3 * day).toISOString(), now)).toBe("3日後");
   });
 });
+
+describe("苦手の状態の細かい規則", () => {
+  it("始めは何のタグも無く、今すぐ復習の対象でもない", () => {
+    expect(createInitialSectionProgressState(now)).toEqual({
+      attemptCount: 0,
+      correctCount: 0,
+      box: 0,
+      autoTagged: false,
+      manuallyTagged: false,
+      needsReview: false,
+      nextReviewAt: now,
+      lastReviewedAt: null,
+    });
+  });
+
+  it("正解が続いて箱が上がると、自動タグを外す", () => {
+    let state = createInitialSectionProgressState(now);
+    for (let i = 0; i < AUTO_CLEAR_BOX_THRESHOLD; i += 1) state = applyQuizAnswer(state, true, now);
+    expect(state.autoTagged).toBe(false);
+  });
+
+  it("復習済みにしても、手動の苦手タグがあれば復習の対象に残す", () => {
+    const tagged = applyManualToggle(createInitialSectionProgressState(now), now);
+    expect(applyMarkReviewed(tagged, now).needsReview).toBe(true);
+    expect(applyMarkReviewed(createInitialSectionProgressState(now), now).needsReview).toBe(false);
+  });
+});
