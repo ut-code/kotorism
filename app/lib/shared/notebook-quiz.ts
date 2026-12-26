@@ -226,5 +226,5 @@ export function quizRoundSizeOptions(available: number): number[] {
 
 // 選んだ問題数を、出題できる数に合わせる。初期値の10問でも、10問以下しか出せなければ「全問」になる
 export function effectiveQuizRoundSize(roundSize: number, available: number): number {
-  return roundSize > 0 && roundSize < available ? roundSize : 0;
+  return roundSize < available ? roundSize : 0;
 }
