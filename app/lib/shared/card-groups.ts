@@ -37,8 +37,8 @@ export function initialMergedUp(rows: Row[], columns: string[]): MergedUp[] {
   return rows.map((row, index) =>
     Object.fromEntries(
       columns.map((column) => {
-        const value = row[column] ?? "";
-        return [column, index > 0 && value !== "" && value === (rows[index - 1][column] ?? "")];
+        const value = row[column];
+        return [column, index > 0 && !!value && value === rows[index - 1][column]];
       }),
     ),
   );
