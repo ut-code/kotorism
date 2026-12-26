@@ -64,3 +64,10 @@ describe("rankCandidatesByTone", () => {
     ]);
   });
 });
+
+describe("rankCandidatesByTone の音節の数", () => {
+  it("声調の指定が候補の字より少なければ、残りの字は気にしない", () => {
+    const items = [candidate("妈马"), candidate("马马")];
+    expect(texts(rankCandidatesByTone(items, ["ma", "ma"], [3]))).toEqual(["马马", "妈马"]);
+  });
+});
