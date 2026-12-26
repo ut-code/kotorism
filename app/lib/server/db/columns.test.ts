@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it, onTestFinished } from "bun:test";
 
 import { eq, sql } from "drizzle-orm";
 import { db, batch } from "@/lib/server/db/index.server";
@@ -24,6 +24,11 @@ describe("日時の列", () => {
   });
 
   it("時差の書かれていない値は UTC として、書かれた値はそのまま読む", async () => {
+    const originalTimeZone = process.env.TZ;
+    process.env.TZ = "Asia/Tokyo";
+    onTestFinished(() => {
+      process.env.TZ = originalTimeZone;
+    });
     const user = await createUser();
     for (const [stored, expected] of [
       ["2026-10-06T13:15:12.870", "2026-10-06T13:15:12.870Z"],
