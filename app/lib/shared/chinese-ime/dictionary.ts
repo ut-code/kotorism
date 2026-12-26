@@ -127,14 +127,9 @@ function convertFromRawString(rawInput: string): string | null {
       const chars = getCharCandidates(syl1);
       if (chars.length > 0) {
         const bestChar = chars[0];
-        const isInterjection =
-          syl1 === "o" ||
-          syl1 === "e" ||
-          syl1 === "a" ||
-          syl1 === "hm" ||
-          syl1 === "hng" ||
-          syl1 === "ng";
-        const sylPenalty = syl1 === "n" || syl1 === "m" ? -800 : isInterjection ? -500 : 0;
+        // hm・hng・m は減点しなくても区切り方が変わらない（辞書の全単語と、音節2つの組で確かめた）
+        const isInterjection = syl1 === "o" || syl1 === "e" || syl1 === "a" || syl1 === "ng";
+        const sylPenalty = syl1 === "n" ? -800 : isInterjection ? -500 : 0;
         // 単語数ペナルティ(-1200)により無用な細分化（例: hao -> ha + o）を防ぐ。
         // 文字数に比例する加点は、どう区切っても合計が入力の長さで同じになるので付けない
         const candidateScore = cur.score + bestChar.weight - 1200 + sylPenalty;
