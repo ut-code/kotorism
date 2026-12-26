@@ -140,19 +140,12 @@ function updateStateFromRawInput(raw: string): Omit<ImeState, "committedText"> {
  * 候補を確定し、消費した音節の分だけバッファを進める。
  */
 function commitCandidate(state: ImeState, candidate: CandidateItem): ImeState {
-  const count = candidate.syllableCount;
-  const segments = state.segments;
-
-  let remainingRaw = "";
-  if (count < segments.length) {
-    // 消費した音節の終了インデックス以降の文字列を取り出す
-    const lastConsumedSegment = segments[count - 1];
-    let nextStart = lastConsumedSegment.end;
-    if (state.rawInput[nextStart] === "'") {
-      nextStart++;
-    }
-    remainingRaw = state.rawInput.slice(nextStart);
+  // 消費した音節の終了インデックス以降の文字列を取り出す
+  let nextStart = state.segments[candidate.syllableCount - 1].end;
+  if (state.rawInput[nextStart] === "'") {
+    nextStart++;
   }
+  const remainingRaw = state.rawInput.slice(nextStart);
 
   const nextBase = updateStateFromRawInput(remainingRaw);
   return {
