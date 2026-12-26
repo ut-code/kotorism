@@ -500,8 +500,6 @@ export interface PinyinSegment {
  */
 export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
   if (!rawInput) return null;
-  // 前後の空白や不正な文字の確認
-  if (/\s/.test(rawInput)) return null;
 
   const raw = rawInput;
   const n = raw.length;
