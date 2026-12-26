@@ -512,7 +512,7 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
 
   // バックトラッキング探索関数
   // index: 現在の raw 文字列中の開始位置
-  function search(index: number, allowPartialAtEnd: boolean): PinyinSegment[] | null {
+  function search(index: number): PinyinSegment[] | null {
     if (index >= n) {
       return [];
     }
@@ -549,7 +549,7 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
           }
         }
 
-        const rest = search(nextIndex, allowPartialAtEnd);
+        const rest = search(nextIndex);
         if (rest !== null) {
           return [{ text: normalized, start: index, end: sliceEnd, partial: false }, ...rest];
         }
@@ -557,8 +557,8 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
     }
 
     // ここまでで完全一致が見つからなかった場合、
-    // もしここが末尾（endLimit === n）かつ allowPartialAtEnd なら partial を試す
-    if (allowPartialAtEnd && endLimit === n) {
+    // もしここが末尾（endLimit === n）なら partial を試す
+    if (endLimit === n) {
       const subRaw = raw.slice(index, n);
       const normalized = normalizeSyllable(subRaw);
       if (isPinyinPrefix(normalized)) {
@@ -571,5 +571,5 @@ export function segmentPinyin(rawInput: string): PinyinSegment[] | null {
 
   // まず探索を実行
   // 末尾が partial かどうかも含めて探索
-  return search(0, true);
+  return search(0);
 }
