@@ -120,3 +120,19 @@ describe("声調", () => {
     expect(forms).toEqual(["ǖ", "ǘ", "ǚ", "ǜ", "v"]);
   });
 });
+
+describe("音節ごとの声調", () => {
+  it("声調はその音節だけに効き、ほかの音節の候補の並びは変えない", () => {
+    expect(
+      typeAll("tāmen")
+        .candidates.slice(0, 2)
+        .map((c) => c.text),
+    ).toEqual(["他们", "她们"]);
+    expect(typeAll("zhōngguó").candidates[0].text).toBe("中国");
+    expect(
+      typeAll("nihǎo")
+        .candidates.slice(0, 3)
+        .map((c) => c.text),
+    ).toEqual(["你好", "你", "呢"]);
+  });
+});
