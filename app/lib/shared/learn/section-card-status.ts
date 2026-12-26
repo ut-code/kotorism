@@ -22,7 +22,8 @@ export function sectionCardStatus({
   if (attemptCount > 0) {
     return { kind: "quiz", correct: Math.min(correctCount, attemptCount), attempts: attemptCount };
   }
-  return viewed || (hasPractice && practiceCompleted) ? { kind: "started" } : { kind: "new" };
+  // ここまで来た演習のあるセクションは、演習を完了している
+  return viewed || hasPractice ? { kind: "started" } : { kind: "new" };
 }
 
 export function sectionCardStatusLabel(status: SectionCardStatus): string {
