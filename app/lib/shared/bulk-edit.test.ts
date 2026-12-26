@@ -77,3 +77,11 @@ describe("isBlankCardFields", () => {
     ).toBe(false);
   });
 });
+
+describe("isBlankCardFields のファイル", () => {
+  it("ファイルが送られてきた行は、空の行として扱わない", () => {
+    const fields = new FormData();
+    fields.set("head", new File(["x"], "x.txt"));
+    expect(isBlankCardFields(fields)).toBe(false);
+  });
+});
