@@ -15,7 +15,7 @@ const requiredText = (label: string, max: number) =>
   z
     .string({ error: `${label}を入力してください。` })
     .trim()
-    .min(1, `${label}を入力してください。`)
+    .min(1)
     .max(max, `${label}は${max}文字以内で入力してください。`);
 
 const notebookTitleSchema = requiredText("単語帳のタイトル", NOTEBOOK_TITLE_MAX_LENGTH);
