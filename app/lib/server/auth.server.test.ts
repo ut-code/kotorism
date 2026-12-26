@@ -68,3 +68,26 @@ describe("認証の設定", () => {
     expect(typeof google?.mapProfileToUser).toBe("function");
   });
 });
+
+describe("アカウントの保存のフック", () => {
+  it.each(["create", "update"] as const)("%s でも OAuth のトークンを消す", async (when) => {
+    const hook = auth.options.databaseHooks?.account?.[when]?.before;
+    expect(
+      await hook?.({
+        accessToken: "a",
+        refreshToken: "r",
+        idToken: "i",
+        providerId: "google",
+      } as never),
+    ).toEqual({
+      data: {
+        accessToken: null,
+        refreshToken: null,
+        idToken: null,
+        accessTokenExpiresAt: null,
+        refreshTokenExpiresAt: null,
+        providerId: "google",
+      },
+    });
+  });
+});
