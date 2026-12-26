@@ -1,0 +1,126 @@
+{
+  "116emghk0vh": {
+    "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:940:3 await recordStudyEvent(user.id, { eventType: \"card_quiz\", i… -> recordStudyEvent(user.id, { eventType: \"card_quiz\", itemId:…"
+  },
+  "11ly1gswrs6": {
+    "reason": "min() always returns one row, so the optional chain never short-circuits",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:99:13 ?. -> ."
+  },
+  "14u61q29taa": {
+    "reason": "a row without the old column yields an undefined value, which is dropped when the card is stored as JSON",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:678:7 columnIndex === 0 -> false"
+  },
+  "16fg4cyqh8f": {
+    "reason": "readings.test pins every reading to ^[a-z]+[1-4]?$, so the anchors never change a match",
+    "where": "app/lib/shared/chinese-ime/tone-ranking.ts:13:39 /^([a-z]+)([1-4]?)$/ -> /^([a-z]+)([1-4]?)/"
+  },
+  "16z6ran46we": {
+    "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:447:3 await batch([ db .insert(deletedNotebooks) .values({ id: no… -> batch([ db .insert(deletedNotebooks) .values({ id: notebook…"
+  },
+  "1a6w166si5e": {
+    "reason": "a reading question without choiceSpeech fails the length check whether the fallback is empty or has one item",
+    "where": "app/lib/shared/learn/pronunciation-quiz.ts:70:40 [] -> [\"Stryker was here!\"]"
+  },
+  "1g4jez3a2qf": {
+    "reason": "card rows never have a key named after the head column, so migrating them on a head rename changes nothing",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:684:13 !(oldName in row) -> false"
+  },
+  "1k0y3eexbk8": {
+    "reason": "readings.test pins every reading to ^[a-z]+[1-4]?$, so the anchors never change a match",
+    "where": "app/lib/shared/chinese-ime/tone-ranking.ts:13:39 /^([a-z]+)([1-4]?)$/ -> /([a-z]+)([1-4]?)$/"
+  },
+  "1ma5qx1m7e9": {
+    "reason": "max() always returns one row, so the optional chain never short-circuits",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:84:13 ?. -> ."
+  },
+  "1mweq3b6eu1": {
+    "reason": "a partial last syllable never forms a dictionary word or sentence, so passing it to lookup gives the same candidates",
+    "where": "app/lib/shared/chinese-ime/engine.ts:121:28 segments.filter((s) => !s.partial) -> segments"
+  },
+  "1p914zj1dgb": {
+    "reason": "communitySharedAt is cleared whenever sharing stops, so it is only set while the notebook is shared",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:812:7 notebook.isCommunityShared && notebook.communitySharedAt -> (notebook.isCommunityShared || notebook.communitySharedAt)"
+  },
+  "1spzhveazt5": {
+    "reason": "skipping rows whose position did not change is only an optimization; rewriting them stores the same values",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:417:5 ordered .map((notebook, position) => ({ ...notebook, newPos… -> ordered .map((notebook, position) => ({ ...notebook, newPos…"
+  },
+  "2604fmrtfgf": {
+    "reason": "deleting a column index past the end filters nothing from the columns or the card rows",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:726:27 name === undefined -> false"
+  },
+  "2b66x5wal97": {
+    "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:610:3 await batch([ db.update(notebooksTable).set({ columns: newC… -> batch([ db.update(notebooksTable).set({ columns: newColumns…"
+  },
+  "2bjn0snz9n": {
+    "reason": "skipping rows whose position did not change is only an optimization; rewriting them stores the same values",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:763:25 card.position !== card.newPosition -> true"
+  },
+  "2dq2lwxkio7": {
+    "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:416:3 await batch( ordered .map((notebook, position) => ({ ...not… -> batch( ordered .map((notebook, position) => ({ ...notebook,…"
+  },
+  "4svj40zuov": {
+    "reason": "skipping rows whose position did not change is only an optimization; rewriting them stores the same values",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:419:29 notebook.listPosition !== notebook.newPosition -> true"
+  },
+  "4zyyezt2yv": {
+    "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:228:3 await batch([ db.update(notebooksTable).set({ columns: newC… -> batch([ db.update(notebooksTable).set({ columns: newColumns…"
+  },
+  "akbqzcniuf": {
+    "reason": "the lazy first group can always start at index 0, so a match exists with the anchor exactly when it exists without it",
+    "where": "app/lib/shared/practice-data.ts:57:17 /^(.+?)\\s+\\((.+)\\)$/ -> /(.+?)\\s+\\((.+)\\)$/"
+  },
+  "fsml7vccia": {
+    "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:377:3 await batch([ db .update(notebooksTable) .set({ favorite: i… -> batch([ db .update(notebooksTable) .set({ favorite: isFavor…"
+  },
+  "gs1kq3cfky": {
+    "reason": "the first { and the last } are different characters, so their indexes can never be equal",
+    "where": "app/lib/shared/essay/grading.ts:65:23 end < start -> end <= start"
+  },
+  "gs1su89ifo": {
+    "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:927:3 await recordStudyEvent(user.id, { eventType: mode === \"revi… -> recordStudyEvent(user.id, { eventType: mode === \"review\" ? …"
+  },
+  "hfkia2jvec": {
+    "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:817:3 await batch([ db .update(notebooksTable) .set({ ...settings… -> batch([ db .update(notebooksTable) .set({ ...settings.data,…"
+  },
+  "ic4y3wl8t5": {
+    "reason": "skipping rows whose position did not change is only an optimization; rewriting them stores the same values",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:761:5 ordered .map((card, position) => ({ ...card, newPosition: p… -> ordered .map((card, position) => ({ ...card, newPosition: p…"
+  },
+  "knk7s4awr8": {
+    "reason": "the first { and the last } are different characters, so their indexes can never be equal",
+    "where": "app/lib/shared/translation/grading.ts:56:23 end < start -> end <= start"
+  },
+  "np7d1xarte": {
+    "reason": "reading one index past the candidate gives an undefined character, which has no readings and is skipped",
+    "where": "app/lib/shared/chinese-ime/tone-ranking.ts:38:21 i < chars.length -> i <= chars.length"
+  },
+  "nyy9rpgm6v": {
+    "reason": "requireCard only checks that a row exists; which columns it selects does not matter",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:120:22 true -> false"
+  },
+  "qimg5b838m": {
+    "reason": "the extra Fisher-Yates step at index 0 swaps the first item with itself",
+    "where": "app/lib/shared/notebook-quiz.ts:108:35 i > 0 -> i >= 0"
+  },
+  "qrnsvzx7ju": {
+    "reason": "Enter always sets committedText while input remains, so the fallback is never used",
+    "where": "app/lib/shared/chinese-ime/engine.ts:326:38 \"\" -> \"Stryker was here!\""
+  },
+  "vsgpvsicmi": {
+    "reason": "answers and input are case-folded the same way on both sides; upper and lower case only differ for letters no answer uses differently",
+    "where": "app/lib/shared/number-practice.ts:52:43 toLowerCase -> toUpperCase"
+  },
+  "z58esth0oi": {
+    "reason": "dropping await still runs the write before the next query on the same connection, so no test can observe it",
+    "where": "app/lib/server/my-notebooks/actions.server.ts:760:3 await batch( ordered .map((card, position) => ({ ...card, n… -> batch( ordered .map((card, position) => ({ ...card, newPosi…"
+  }
+}
