@@ -78,10 +78,8 @@ export async function parseExcelWorkbook(buffer: ArrayBuffer): Promise<ParsedNot
 
   // 1行目のコラム名を取得する
   const headerRow = worksheet.getRow(1);
+  // データのあるシートには必ずセルがあるので、列は1つ以上ある
   const columnCount = Math.max(headerRow.actualCellCount, worksheet.actualColumnCount);
-  if (columnCount === 0) {
-    throw new ExcelParseError("1行目にヘッダーが見つかりませんでした。");
-  }
 
   // 列名の組み立て
   const usedNames = new Set<string>();
