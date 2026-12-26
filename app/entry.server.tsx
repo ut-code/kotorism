@@ -9,11 +9,23 @@ Sentry.init({ dsn: SENTRY_DSN, enabled: process.env.NODE_ENV === "production" })
 
 export const streamTimeout = 5_000;
 
-export default Sentry.createSentryHandleRequest({
+const sentryHandleRequest = Sentry.createSentryHandleRequest({
   ServerRouter,
   renderToPipeableStream,
   createReadableStreamFromReadable,
 });
+
+export default function handleRequest(
+  ...args: Parameters<typeof sentryHandleRequest>
+): ReturnType<typeof sentryHandleRequest> {
+  const [request, responseStatusCode, responseHeaders] = args;
+  if (request.method.toUpperCase() === "HEAD") {
+    return Promise.resolve(
+      new Response(null, { status: responseStatusCode, headers: responseHeaders }),
+    );
+  }
+  return sentryHandleRequest(...args);
+}
 
 export const handleError: HandleErrorFunction = Sentry.createSentryHandleError({
   logErrors: true,
