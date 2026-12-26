@@ -27,3 +27,12 @@ describe("漢字の読みの表", () => {
     expect(CHAR_READINGS).toEqual(expected);
   });
 });
+
+describe("読みの表の書き方", () => {
+  it("どの読みも、ü を v で書いた音節と、軽声なら省いた声調の数字", () => {
+    const readings = Object.values(CHAR_READINGS)
+      .flatMap((r) => r.split(" "))
+      .filter(Boolean);
+    expect(readings.filter((reading) => !/^[a-z]+[1-4]?$/.test(reading))).toEqual([]);
+  });
+});
