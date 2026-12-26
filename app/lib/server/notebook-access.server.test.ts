@@ -68,3 +68,16 @@ describe("requireNotebookRole", () => {
     await expect(requireNotebookRole("no-such-notebook", owner.id, "member")).rejects.toThrow();
   });
 });
+
+describe("共同編集者と全体共有", () => {
+  it("全体共有で編集できる単語帳でも、共同編集者は共同編集者として扱う", async () => {
+    const owner = await createUser();
+    const editor = await createUser();
+    const notebook = await createNotebook(owner.id, {
+      isCommunityShared: true,
+      allowCommunityEdits: true,
+    });
+    await addEditor(notebook.id, editor.id);
+    expect(await getNotebookRole(notebook.id, editor.id)).toBe("editor");
+  });
+});
